@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas de Mundos</title>
+<style>
+:root{color-scheme:light;--bg:#e9eef0;--card:#fbfcfc;--ink:#14263a;--line:#bccbd2;--acc:#1c6872;--on:#fff;--gold:#a87a22;--bad:#a93636}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c2a;--card:#172838;--ink:#e6eef2;--line:#304759;--acc:#68c0c4;--on:#0f1c2a;--gold:#dbb05a;--bad:#f08a8a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:20px 16px}
+h1,h2,h3{font-family:Georgia,serif;margin:0;overflow-wrap:anywhere}
+p{white-space:pre-wrap;overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;padding:6px 12px}
+.main{background:var(--acc);color:var(--on);font-weight:700}.del{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.entry{border-top:1px solid var(--line);padding:16px 0}
+img{display:block;max-width:100%;max-height:360px;border-radius:8px;margin:8px 0}
+.split{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px}
+@media(max-width:640px){.split{grid-template-columns:1fr}}
+nav{border-left:3px solid var(--gold);padding-left:12px;align-self:start}
+nav button{display:block;width:100%;text-align:left;margin:4px 0}
+nav [aria-current=true]{background:var(--acc);color:var(--on)}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(460px,92vw)}
+label{display:block;margin:10px 0}
+input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+</style>
+</head>
+<body>
+<main><p id="status" role="status"></p><div id="app"></div></main>
+<dialog id="dlg"><form method="dialog">
+<h2 id="dt"></h2>
+<label>Nome<input id="fn" maxlength="100" required></label>
+<div id="extra">
+<label>Descrição<textarea id="fd" rows="6"></textarea></label>
+<label>Imagem<input id="fi" type="file" accept="image/*"></label>
+<label id="fxl"><input id="fx" type="checkbox" style="display:inline;width:auto"> Remover imagem atual</label>
+</div>
+<div class="row"><button class="main" value="ok">Salvar</button><button value="no" formnovalidate>Cancelar</button></div>
+</form></dialog>
+<script>
+const $=s=>document.querySelector(s),KEY='atlas-github';
+const DEF=['Fauna','Flora','Cidades','Personagens','Magias','Itens e equipamentos'];
+let cfg=null,data={},world=null,cat=null,q='',queue=Promise.resolve();
+const imgs=new Map();
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const say=t=>$('#status').textContent=t;
+async function api(path,opt={},raw){
+ const r=await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}${path}`,{...opt,cache:'no-store',
+  headers:{Authorization:'Bearer '+cfg.token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'}});
+ if(!r.ok)throw Object.assign(new Error('GitHub respondeu '+r.status),{status:r.status});
+ return raw?r.blob():r.json()}
+function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(s)}
+async function meta(path){try{return await api('/contents/'+path)}catch(e){if(e.status===404)return null;throw e}}
+async function readData(){const m=await meta('dados.json');if(!m)return{d:{},sha:undefined};
+ const c=m.content||(await api('/git/blobs/'+m.sha)).content;
+ const bytes=Uint8Array.from(atob(c.replace(/\s/g,'')),x=>x.charCodeAt(0));
+ return{d:JSON.parse(new TextDecoder().decode(bytes)),sha:m.sha}}
+const putFile=(path,content,sha)=>api('/contents/'+path,{method:'PUT',body:JSON.stringify({message:'Atualiza '+path,content,sha})});
+async function removeImg(path){const m=await meta(path);if(m)await api('/contents/'+path,{method:'DELETE',body:JSON.stringify({message:'Remove '+path,sha:m.sha})})}
+/* Cada alteração é aplicada sobre a versão mais recente, para um aparelho não apagar o que o outro salvou */
+function change(fn){const job=queue.then(async()=>{say('Salvando…');
+ for(let i=0;;i++){const{d,sha}=await readData();fn(d);
+  try{await putFile('dados.json',b64(new TextEncoder().encode(JSON.stringify(d,null,1))),sha);data=d;break}
+  catch(e){if(i>2||![409,422].includes(e.status))throw e}}
+ say('Salvo no GitHub.');render()});
+ queue=job.catch(e=>say('Não foi salvo: '+e.message+'. Verifique a conexão e o token.'));return job}
+function shrink(file){return new Promise((ok,no)=>{const im=new Image(),url=URL.createObjectURL(file);
+ im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.82).split(',')[1])};
+ im.onerror=()=>no(new Error('imagem em formato não suportado'));im.src=url})}
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+const btn=(t,fn,c)=>el('button',{type:'button',textContent:t,className:c||'',onclick:fn});
+function del(fn){let armed;const b=btn('Remover',()=>{if(armed)return fn();armed=1;b.textContent='Confirmar remoção';setTimeout(()=>{armed=0;b.textContent='Remover'},3000)},'del');return b}
+function picture(path,alt){const e=el('img',{alt});if(!path)return'';
+ if(!imgs.has(path))imgs.set(path,api('/contents/'+path,{},true).then(b=>URL.createObjectURL(new Blob([b],{type:'image/jpeg'}))));
+ imgs.get(path).then(u=>e.src=u,()=>{imgs.delete(path);e.alt='Imagem não carregada'});return e}
+function ask(title,v,save,full=true){const d=$('#dlg');$('#dt').textContent=title;$('#fn').value=v.n||'';$('#fd').value=v.d||'';$('#fi').value='';$('#fx').checked=false;
+ $('#extra').hidden=!full;$('#fxl').hidden=!v.img;d.returnValue='';
+ d.onclose=async()=>{const n=$('#fn').value.trim(),f=$('#fi').files[0],remove=$('#fx').checked,desc=$('#fd').value.trim();
+  if(d.returnValue!=='ok'||!n)return;
+  try{let img=remove?'':v.img||'';
+   if(f){say('Enviando imagem…');img=`imagens/${uid()}.jpg`;await putFile(img,await shrink(f))}
+   await save(n,desc,img);
+   if(v.img&&v.img!==img)await removeImg(v.img)
+  }catch(e){say('Não foi salvo: '+e.message)}};
+ d.showModal()}
+const of=f=>Object.entries(data).filter(([,v])=>f(v)).sort((a,b)=>a[1].n.localeCompare(b[1].n,'pt'));
+async function drop(ids){const paths=ids.map(i=>data[i]?.img).filter(Boolean);
+ try{await change(d=>ids.forEach(i=>delete d[i]));for(const p of paths)await removeImg(p)}catch(e){say('Falha ao remover: '+e.message)}}
+function editWorld(id){const w=data[id]||{t:'w',cats:DEF.map(n=>({id:uid(),n}))},key=id||uid();
+ ask(id?'Editar mundo':'Novo mundo',w,(n,d,img)=>change(all=>{all[key]={...w,...all[key],n,d,img}}))}
+const editCats=fn=>{const id=world;change(d=>{if(d[id])d[id].cats=fn(d[id].cats)}).catch(()=>{})};
+function setup(){const f=(label,value,type='text')=>{const i=el('input',{type,value});return[el('label',{},label,i),i]};
+ const[a,o]=f('Usuário do GitHub','gustavodealmeida13-arch'),[b,r]=f('Repositório de dados (privado)','atlas-dados'),[c,t]=f('Token de acesso','','password');
+ $('#app').replaceChildren(el('h1',{textContent:'Conectar ao GitHub'}),a,b,c,btn('Conectar',()=>{cfg={owner:o.value.trim(),repo:r.value.trim(),token:t.value.trim()};connect()},'main'))}
+async function connect(){say('Conectando…');
+ try{const repo=await api('');if(!repo.private){say('Esse repositório é público. Use um repositório privado para os dados.');cfg=null;return setup()}
+  data=(await readData()).d;localStorage.setItem(KEY,JSON.stringify(cfg));say('Conectado.');render()
+ }catch(e){say('Não conectou: '+e.message+'. Confira usuário, repositório, token e internet.');setup()}}
+function home(){return[el('h1',{textContent:'Atlas de Mundos'}),
+ el('div',{className:'row'},btn('Novo mundo',()=>editWorld(),'main'),btn('Atualizar',connect),btn('Desconectar',()=>{localStorage.removeItem(KEY);cfg=null;data={};imgs.clear();setup()})),
+ ...of(v=>v.t==='w').map(([id,w])=>el('section',{className:'entry'},el('h2',{},btn(w.n,()=>{world=id;cat=w.cats[0]?.id;q='';render()})),picture(w.img,w.n),el('p',{textContent:w.d||''}),
+  el('div',{className:'row'},btn('Editar',()=>editWorld(id)),del(()=>drop([id,...of(v=>v.w===id).map(x=>x[0])])))))]}
+function inside(){const w=data[world],wid=world;if(!w.cats.some(c=>c.id===cat))cat=w.cats[0]?.id;
+ const cur=w.cats.find(c=>c.id===cat),items=c=>of(v=>v.t==='i'&&v.w===wid&&v.c===c);
+ const nav=el('nav',{},el('h3',{textContent:w.n}),...w.cats.map(c=>{const b=btn(`${c.n} (${items(c.id).length})`,()=>{cat=c.id;q='';render()});b.setAttribute('aria-current',c.id===cat);return b}),
+  btn('+ Nova categoria',()=>{const id=uid();ask('Nova categoria',{},n=>{cat=id;editCats(l=>[...l,{id,n}])},false)}));
+ const box=el('section',{});
+ if(cur){const list=el('div',{}),c=cur.id;
+  const entry=(id,v)=>ask(v.n?'Editar ficha':'Nova ficha',v,(n,d,img)=>change(all=>{all[id]={t:'i',w:wid,c,n,d,img}}));
+  const fill=()=>list.replaceChildren(...items(c).filter(([,v])=>(v.n+' '+v.d).toLowerCase().includes(q.toLowerCase())).map(([id,v])=>
+   el('article',{className:'entry'},el('h3',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:v.d}),el('div',{className:'row'},btn('Editar',()=>entry(id,v)),del(()=>drop([id]))))));
+  const search=el('input',{type:'search',placeholder:'Buscar nesta categoria',value:q,oninput:e=>{q=e.target.value;fill()}});
+  box.append(el('h2',{textContent:cur.n}),el('div',{className:'row'},btn('Nova ficha',()=>entry(uid(),{}),'main'),
+   btn('Renomear categoria',()=>ask('Renomear categoria',{n:cur.n},n=>editCats(l=>l.map(x=>x.id===c?{...x,n}:x)),false)),
+   del(async()=>{await drop(items(c).map(x=>x[0]));editCats(l=>l.filter(x=>x.id!==c))})),search,list);fill()}
+ return[btn('Voltar aos mundos',()=>{world=null;render()}),el('div',{className:'split'},nav,box)]}
+function render(){if(!cfg)return;if(world&&!data[world])world=null;$('#app').replaceChildren(...(world?inside():home()))}
+try{cfg=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+cfg?connect():setup();
+</script>
+</body>
+</html>
