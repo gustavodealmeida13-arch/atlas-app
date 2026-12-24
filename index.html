@@ -78,17 +78,40 @@ const FLORA=[FAUNA[0],FAUNA[1],
 ['propriedades','Propriedades especiais (bioluminescência, efeitos mágicos)','text'],
 ['cultivo','Cultivo',['Selvagem','Cultivável','Impossível de cultivar']],
 ['raridade','Raridade',RARO]];
-const FIELDS={fauna:FAUNA,flora:FLORA};
+const CIDADES=[
+['tipo','Tipo',['Aldeia','Vila','Cidade','Metrópole','Fortaleza','Porto','Ruína','Outro']],
+['tipoOutro','Se for outro, qual?','text'],
+FAUNA[0],FAUNA[1],
+['populacao','População','text'],
+['povos','Povos e raças','area'],
+['governo','Governo',['Monarquia','Conselho','República','Teocracia','Tribal','Sem governo','Outro']],
+['governoOutro','Se for outro governo, qual?','text'],
+['lider','Líder ou governante','text'],
+['economia','Economia (produtos, comércio, moeda)','area'],
+['cultura','Cultura e religião','area'],
+['defesas','Defesas (muralhas, exército, magia)','area'],
+['locais','Locais importantes','area'],
+['perigo','Nível de perigo',NIVEL],
+['situacao','Situação',['Próspera','Estável','Em crise','Em guerra','Abandonada']],
+['historia','História e fundação','area'],
+['rumores','Rumores e segredos','area'],
+['ligacoes','Ligações: fauna e flora da região','links']];
+const FIELDS={fauna:FAUNA,flora:FLORA,cidades:CIDADES};
+/* fichas de fauna e flora do mundo aberto */
+const linkable=()=>of(v=>v.t==='i'&&v.w===world).map(([id,v])=>{const c=data[world].cats.find(x=>x.id===v.c),k=c&&kindOf(c);return(k==='fauna'||k==='flora')&&[id,`${v.n} (${k})`]}).filter(Boolean);
 const kindOf=c=>c.k||(FIELDS[c.n.trim().toLowerCase()]?c.n.trim().toLowerCase():'');
 function buildFields(list,values){const readers={};
  $('#ff').replaceChildren(...(list||[]).map(([k,label,type])=>{const v=values[k];
+  if(type==='links'){const opts=linkable(),boxes=opts.map(([id])=>el('input',{type:'checkbox',value:id,checked:(v||[]).includes(id)}));
+   readers[k]=()=>boxes.filter(b=>b.checked).map(b=>b.value);
+   return el('fieldset',{},el('legend',{textContent:label}),...(opts.length?boxes.map((b,i)=>el('label',{className:'opt'},b,opts[i][1])):['Crie fichas de fauna ou flora neste mundo para poder ligá-las.']))}
   if(k==='bioma'||k==='partes'){const boxes=type.map(o=>el('input',{type:'checkbox',value:o,checked:(v||[]).includes(o)}));
    readers[k]=()=>boxes.filter(b=>b.checked).map(b=>b.value);
    return el('fieldset',{},el('legend',{textContent:label}),...boxes.map(b=>el('label',{className:'opt'},b,b.value)))}
-  const i=type==='text'?el('input',{}):el('select',{},...['',...type].map(o=>el('option',{value:o,textContent:o||'Não definido'})));
+  const i=type==='text'?el('input',{}):type==='area'?el('textarea',{rows:3}):el('select',{},...['',...type].map(o=>el('option',{value:o,textContent:o||'Não definido'})));
   i.value=v||'';readers[k]=()=>i.value.trim();return el('label',{},label,i)}));
  return()=>Object.fromEntries(Object.entries(readers).map(([k,f])=>[k,f()]))}
-const facts=(f,kind)=>(FIELDS[kind]||[]).map(([k,label])=>{const v=[].concat(f?.[k]||[]).join(', ');return v?label.split(' (')[0]+': '+v:''}).filter(Boolean).join('\n');
+const facts=(f,kind)=>(FIELDS[kind]||[]).map(([k,label])=>{let l=[].concat(f?.[k]||[]);if(k==='ligacoes'){const names=Object.fromEntries(linkable());l=l.map(id=>names[id]).filter(Boolean)}const v=l.join(', ');return v?label.split(' (')[0]+': '+v:''}).filter(Boolean).join('\n');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const say=t=>$('#status').textContent=t;
 async function api(path,opt={},raw){
