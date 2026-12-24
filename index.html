@@ -95,23 +95,44 @@ FAUNA[0],FAUNA[1],
 ['situacao','Situação',['Próspera','Estável','Em crise','Em guerra','Abandonada']],
 ['historia','História e fundação','area'],
 ['rumores','Rumores e segredos','area'],
-['ligacoes','Ligações: fauna e flora da região','links']];
-const FIELDS={fauna:FAUNA,flora:FLORA,cidades:CIDADES};
-/* fichas de fauna e flora do mundo aberto */
-const linkable=()=>of(v=>v.t==='i'&&v.w===world).map(([id,v])=>{const c=data[world].cats.find(x=>x.id===v.c),k=c&&kindOf(c);return(k==='fauna'||k==='flora')&&[id,`${v.n} (${k})`]}).filter(Boolean);
-const kindOf=c=>c.k||(FIELDS[c.n.trim().toLowerCase()]?c.n.trim().toLowerCase():'');
+['ligacoes','Ligações: fauna e flora da região','links',['fauna','flora']]];
+const PERSONAGENS=[
+['papel','Papel na história',['Protagonista','Aliado','Antagonista','Neutro','Figurante']],
+['raca','Raça / povo','text'],['idade','Idade','text'],['genero','Gênero','text'],
+['ocupacao','Ocupação ou classe','text'],
+['situacao','Situação',['Vivo','Morto','Desaparecido','Desconhecido']],
+['aparencia','Aparência','area'],['personalidade','Personalidade','area'],
+['objetivos','Objetivos e motivações','area'],['medos','Medos e fraquezas','area'],
+['historia','História de vida','area'],['segredos','Segredos','area'],
+['habilidades','Habilidades e talentos','area'],
+['magias','Magias','links',['magias']],
+['itens','Itens e equipamentos','links',['itens']],
+['origem','Cidade de origem','link',['cidades']],
+['moradia','Onde vive hoje','link',['cidades']],
+['criaturas','Fauna e flora relacionadas','links',['fauna','flora']],
+['relacoes','Relacionamentos','links',['personagens']],
+['relacoesTexto','Explique os relacionamentos (irmã de..., rival de...)','area'],
+['afiliacao','Afiliação (guilda, família, reino ou ordem)','text']];
+const FIELDS={fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS};
+let editing='';
+const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias','itens e equipamentos':'itens',itens:'itens'};
+const kindOf=c=>c.k||NAMES[c.n.trim().toLowerCase()]||'';
+/* fichas do mundo aberto que podem ser ligadas */
+const linkable=kinds=>of(v=>v.t==='i'&&v.w===world).map(([id,v])=>{const c=data[world].cats.find(x=>x.id===v.c),k=c&&kindOf(c);return kinds.includes(k)&&[id,kinds.length>1?`${v.n} (${k})`:v.n]}).filter(Boolean);
 function buildFields(list,values){const readers={};
- $('#ff').replaceChildren(...(list||[]).map(([k,label,type])=>{const v=values[k];
-  if(type==='links'){const opts=linkable(),boxes=opts.map(([id])=>el('input',{type:'checkbox',value:id,checked:(v||[]).includes(id)}));
+ $('#ff').replaceChildren(...(list||[]).map(([k,label,type,kinds])=>{const v=values[k];
+  if(type==='links'){const opts=linkable(kinds).filter(([id])=>id!==editing),boxes=opts.map(([id])=>el('input',{type:'checkbox',value:id,checked:(v||[]).includes(id)}));
    readers[k]=()=>boxes.filter(b=>b.checked).map(b=>b.value);
-   return el('fieldset',{},el('legend',{textContent:label}),...(opts.length?boxes.map((b,i)=>el('label',{className:'opt'},b,opts[i][1])):['Crie fichas de fauna ou flora neste mundo para poder ligá-las.']))}
+   return el('fieldset',{},el('legend',{textContent:label}),...(opts.length?boxes.map((b,i)=>el('label',{className:'opt'},b,opts[i][1])):['Ainda não há fichas neste mundo para ligar aqui.']))}
+  if(type==='link'){const sel=el('select',{},el('option',{value:'',textContent:'Não definido'}),...linkable(kinds).map(([id,n])=>el('option',{value:id,textContent:n})));
+   sel.value=v||'';readers[k]=()=>sel.value;return el('label',{},label,sel)}
   if(k==='bioma'||k==='partes'){const boxes=type.map(o=>el('input',{type:'checkbox',value:o,checked:(v||[]).includes(o)}));
    readers[k]=()=>boxes.filter(b=>b.checked).map(b=>b.value);
    return el('fieldset',{},el('legend',{textContent:label}),...boxes.map(b=>el('label',{className:'opt'},b,b.value)))}
   const i=type==='text'?el('input',{}):type==='area'?el('textarea',{rows:3}):el('select',{},...['',...type].map(o=>el('option',{value:o,textContent:o||'Não definido'})));
   i.value=v||'';readers[k]=()=>i.value.trim();return el('label',{},label,i)}));
  return()=>Object.fromEntries(Object.entries(readers).map(([k,f])=>[k,f()]))}
-const facts=(f,kind)=>(FIELDS[kind]||[]).map(([k,label])=>{let l=[].concat(f?.[k]||[]);if(k==='ligacoes'){const names=Object.fromEntries(linkable());l=l.map(id=>names[id]).filter(Boolean)}const v=l.join(', ');return v?label.split(' (')[0]+': '+v:''}).filter(Boolean).join('\n');
+const facts=(f,kind)=>(FIELDS[kind]||[]).map(([k,label,type,kinds])=>{let l=[].concat(f?.[k]||[]);if(type==='link'||type==='links'){const names=Object.fromEntries(linkable(kinds));l=l.map(id=>names[id]).filter(Boolean)}const v=l.join(', ');return v?label.split(' (')[0]+': '+v:''}).filter(Boolean).join('\n');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const say=t=>$('#status').textContent=t;
 async function api(path,opt={},raw){
@@ -177,7 +198,7 @@ function inside(){const w=data[world],wid=world;if(!w.cats.some(c=>c.id===cat))c
   btn('+ Nova categoria',()=>{const id=uid();ask('Nova categoria',{},n=>{cat=id;editCats(l=>[...l,{id,n}])},false)}));
  const box=el('section',{});
  if(cur){const list=el('div',{}),c=cur.id;
-  const entry=(id,v)=>ask(v.n?'Editar ficha':'Nova ficha',v,(n,d,img,f)=>change(all=>{all[id]={t:'i',w:wid,c,n,d,img,...(f&&{f})}}),true,kindOf(cur));
+  const entry=(id,v)=>(editing=id,ask(v.n?'Editar ficha':'Nova ficha',v,(n,d,img,f)=>change(all=>{all[id]={t:'i',w:wid,c,n,d,img,...(f&&{f})}}),true,kindOf(cur)));
   const fill=()=>list.replaceChildren(...items(c).filter(([,v])=>(v.n+' '+v.d+' '+facts(v.f,kindOf(cur))).toLowerCase().includes(q.toLowerCase())).map(([id,v])=>
    el('article',{className:'entry'},el('h3',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:facts(v.f,kindOf(cur))}),el('p',{textContent:v.d}),el('div',{className:'row'},btn('Editar',()=>entry(id,v)),del(()=>drop([id]))))));
   const search=el('input',{type:'search',placeholder:'Buscar nesta categoria',value:q,oninput:e=>{q=e.target.value;fill()}});
