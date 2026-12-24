@@ -22,6 +22,9 @@ img{display:block;max-width:100%;max-height:360px;border-radius:8px;margin:8px 0
 nav{border-left:3px solid var(--gold);padding-left:12px;align-self:start}
 nav button{display:block;width:100%;text-align:left;margin:4px 0}
 nav [aria-current=true]{background:var(--acc);color:var(--on)}
+fieldset{border:1px solid var(--line);border-radius:6px;margin:10px 0}
+.opt{display:inline-block;margin:4px 12px 4px 0}.opt input{display:inline;width:auto;margin-right:4px}
+select{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(460px,92vw)}
 label{display:block;margin:10px 0}
 input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
@@ -33,6 +36,7 @@ input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:
 <h2 id="dt"></h2>
 <label>Nome<input id="fn" maxlength="100" required></label>
 <div id="extra">
+<div id="ff"></div>
 <label>Descrição<textarea id="fd" rows="6"></textarea></label>
 <label>Imagem<input id="fi" type="file" accept="image/*"></label>
 <label id="fxl"><input id="fx" type="checkbox" style="display:inline;width:auto"> Remover imagem atual</label>
@@ -44,6 +48,31 @@ const $=s=>document.querySelector(s),KEY='atlas-github';
 const DEF=['Fauna','Flora','Cidades','Personagens','Magias','Itens e equipamentos'];
 let cfg=null,data={},world=null,cat=null,q='',queue=Promise.resolve();
 const imgs=new Map();
+/* [chave, rótulo, tipo ou opções] */
+const FAUNA=[
+['bioma','Bioma / geografia',['Floresta','Deserto','Montanha','Pântano','Oceano','Rios e lagos','Subterrâneo','Ártico','Planície']],
+['biomaOutro','Outros biomas ou regiões','text'],
+['classe','Classificação',['Mamífero','Ave','Réptil','Anfíbio','Peixe','Inseto/aracnídeo','Dracônico','Elemental','Morto-vivo','Monstruosidade','Outra']],
+['classeOutra','Se for outra, qual?','text'],
+['temperamento','Temperamento',['Dócil','Neutro','Arisco','Territorial','Agressivo']],
+['perigo','Nível de perigo',['1 (inofensivo)','2 (baixo)','3 (moderado)','4 (alto)','5 (mortal)']],
+['porte','Porte',['Minúsculo','Pequeno','Médio','Grande','Colossal']],
+['alimentacao','Alimentação',['Herbívoro','Carnívoro','Onívoro','Alimenta-se de magia']],
+['social','Comportamento social',['Solitário','Em pares','Bando','Colônia']],
+['atividade','Atividade',['Diurno','Noturno','Crepuscular']],
+['habilidades','Habilidades especiais (veneno, camuflagem, voo, magia)','text'],
+['usos','Usos e recursos (montaria, domesticação, couro, ingredientes)','text'],
+['raridade','Raridade',['Comum','Incomum','Raro','Lendário']]];
+const isFauna=c=>c.k==='fauna'||c.n.trim().toLowerCase()==='fauna';
+function buildFields(values){const readers={};
+ $('#ff').replaceChildren(...(values?FAUNA:[]).map(([k,label,type])=>{const v=values[k];
+  if(k==='bioma'){const boxes=type.map(o=>el('input',{type:'checkbox',value:o,checked:(v||[]).includes(o)}));
+   readers[k]=()=>boxes.filter(b=>b.checked).map(b=>b.value);
+   return el('fieldset',{},el('legend',{textContent:label}),...boxes.map(b=>el('label',{className:'opt'},b,b.value)))}
+  const i=type==='text'?el('input',{}):el('select',{},...['',...type].map(o=>el('option',{value:o,textContent:o||'Não definido'})));
+  i.value=v||'';readers[k]=()=>i.value.trim();return el('label',{},label,i)}));
+ return()=>Object.fromEntries(Object.entries(readers).map(([k,f])=>[k,f()]))}
+const facts=f=>FAUNA.map(([k,label])=>{const v=[].concat(f?.[k]||[]).join(', ');return v?label.split(' (')[0]+': '+v:''}).filter(Boolean).join('\n');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const say=t=>$('#status').textContent=t;
 async function api(path,opt={},raw){
@@ -76,13 +105,13 @@ function del(fn){let armed;const b=btn('Remover',()=>{if(armed)return fn();armed
 function picture(path,alt){const e=el('img',{alt});if(!path)return'';
  if(!imgs.has(path))imgs.set(path,api('/contents/'+path,{},true).then(b=>URL.createObjectURL(new Blob([b],{type:'image/jpeg'}))));
  imgs.get(path).then(u=>e.src=u,()=>{imgs.delete(path);e.alt='Imagem não carregada'});return e}
-function ask(title,v,save,full=true){const d=$('#dlg');$('#dt').textContent=title;$('#fn').value=v.n||'';$('#fd').value=v.d||'';$('#fi').value='';$('#fx').checked=false;
+function ask(title,v,save,full=true,fauna=false){const d=$('#dlg');const read=buildFields(fauna?v.f||{}:null);$('#dt').textContent=title;$('#fn').value=v.n||'';$('#fd').value=v.d||'';$('#fi').value='';$('#fx').checked=false;
  $('#extra').hidden=!full;$('#fxl').hidden=!v.img;d.returnValue='';
  d.onclose=async()=>{const n=$('#fn').value.trim(),f=$('#fi').files[0],remove=$('#fx').checked,desc=$('#fd').value.trim();
   if(d.returnValue!=='ok'||!n)return;
   try{let img=remove?'':v.img||'';
    if(f){say('Enviando imagem…');img=`imagens/${uid()}.jpg`;await putFile(img,await shrink(f))}
-   await save(n,desc,img);
+   await save(n,desc,img,fauna?read():v.f);
    if(v.img&&v.img!==img)await removeImg(v.img)
   }catch(e){say('Não foi salvo: '+e.message)}};
  d.showModal()}
@@ -109,12 +138,12 @@ function inside(){const w=data[world],wid=world;if(!w.cats.some(c=>c.id===cat))c
   btn('+ Nova categoria',()=>{const id=uid();ask('Nova categoria',{},n=>{cat=id;editCats(l=>[...l,{id,n}])},false)}));
  const box=el('section',{});
  if(cur){const list=el('div',{}),c=cur.id;
-  const entry=(id,v)=>ask(v.n?'Editar ficha':'Nova ficha',v,(n,d,img)=>change(all=>{all[id]={t:'i',w:wid,c,n,d,img}}));
-  const fill=()=>list.replaceChildren(...items(c).filter(([,v])=>(v.n+' '+v.d).toLowerCase().includes(q.toLowerCase())).map(([id,v])=>
-   el('article',{className:'entry'},el('h3',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:v.d}),el('div',{className:'row'},btn('Editar',()=>entry(id,v)),del(()=>drop([id]))))));
+  const entry=(id,v)=>ask(v.n?'Editar ficha':'Nova ficha',v,(n,d,img,f)=>change(all=>{all[id]={t:'i',w:wid,c,n,d,img,...(f&&{f})}}),true,isFauna(cur));
+  const fill=()=>list.replaceChildren(...items(c).filter(([,v])=>(v.n+' '+v.d+' '+facts(v.f)).toLowerCase().includes(q.toLowerCase())).map(([id,v])=>
+   el('article',{className:'entry'},el('h3',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:facts(v.f)}),el('p',{textContent:v.d}),el('div',{className:'row'},btn('Editar',()=>entry(id,v)),del(()=>drop([id]))))));
   const search=el('input',{type:'search',placeholder:'Buscar nesta categoria',value:q,oninput:e=>{q=e.target.value;fill()}});
   box.append(el('h2',{textContent:cur.n}),el('div',{className:'row'},btn('Nova ficha',()=>entry(uid(),{}),'main'),
-   btn('Renomear categoria',()=>ask('Renomear categoria',{n:cur.n},n=>editCats(l=>l.map(x=>x.id===c?{...x,n}:x)),false)),
+   btn('Renomear categoria',()=>ask('Renomear categoria',{n:cur.n},n=>editCats(l=>l.map(x=>x.id===c?{...x,n,...(isFauna(x)&&{k:'fauna'})}:x)),false)),
    del(async()=>{await drop(items(c).map(x=>x[0]));editCats(l=>l.filter(x=>x.id!==c))})),search,list);fill()}
  return[btn('Voltar aos mundos',()=>{world=null;render()}),el('div',{className:'split'},nav,box)]}
 function render(){if(!cfg)return;if(world&&!data[world])world=null;$('#app').replaceChildren(...(world?inside():home()))}
