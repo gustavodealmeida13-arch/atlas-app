@@ -45,7 +45,7 @@ input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:
 </form></dialog>
 <script>
 const $=s=>document.querySelector(s),KEY='atlas-github';
-const DEF=['Fauna','Flora','Cidades','Personagens','Magias','Itens e equipamentos'];
+const DEF=['Fauna','Flora','Cidades','Personagens','Magias','Equipamentos','Itens'];
 let cfg=null,data={},world=null,cat=null,q='',queue=Promise.resolve();
 const imgs=new Map();
 /* [chave, rótulo, tipo ou opções] */
@@ -106,7 +106,8 @@ const PERSONAGENS=[
 ['historia','História de vida','area'],['segredos','Segredos','area'],
 ['habilidades','Habilidades e talentos','area'],
 ['magias','Magias','links',['magias']],
-['itens','Itens e equipamentos','links',['itens']],
+['equipamentos','Equipamentos','links',['equipamentos']],
+['itens','Itens','links',['itens']],
 ['origem','Cidade de origem','link',['cidades']],
 ['moradia','Onde vive hoje','link',['cidades']],
 ['criaturas','Fauna e flora relacionadas','links',['fauna','flora']],
@@ -129,18 +130,40 @@ const MAGIAS=[
 ['historia','Origem e história','area'],
 ['raridade','Raridade',['Comum','Incomum','Rara','Lendária']],
 ['ingredientes','Ingredientes da fauna e flora','links',['fauna','flora']],
-['itens','Itens necessários','links',['itens']],
+['itens','Itens e equipamentos necessários','links',['equipamentos','itens']],
 ['ensino','Cidades onde é ensinada','links',['cidades']]];
-const FIELDS={fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS,magias:MAGIAS};
+const objeto=(tipos,extra)=>[
+['tipo','Tipo',tipos],['tipoOutro','Se for outro, qual?','text'],
+['raridade','Raridade',RARO],['material','Material','text'],['valor','Valor','text'],['peso','Peso','text'],
+...extra,
+['riscos','Maldições ou riscos','area'],['criador','Criador','text'],['historia','História','area'],
+['materiais','Materiais da fauna e flora','links',['fauna','flora']],
+['contidas','Magias contidas','links',['magias']],
+['cidades','Onde é feito ou vendido','links',['cidades']]];
+const EQUIPAMENTOS=objeto(['Arma','Cajado ou varinha','Armadura','Escudo','Manto ou vestimenta','Mochila ou bolsa','Acessório','Artefato','Outro'],
+[['dano','Dano ou proteção','text'],['efeitos','Efeitos e propriedades','area'],['requisitos','Requisitos para usar','text']]);
+const ITENS=objeto(['Poção','Corda','Corrente','Barraca ou acampamento','Ferramenta','Alimento','Ingrediente ou material','Documento','Outro'],
+[['efeitos','Uso ou efeito','area'],['usos','Quantidade de usos ou duração','text']]);
+const FIELDS={fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS,magias:MAGIAS,equipamentos:EQUIPAMENTOS,itens:ITENS};
 let editing='';
-const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias','itens e equipamentos':'itens',itens:'itens'};
+const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias',equipamentos:'equipamentos','itens e equipamentos':'itens',itens:'itens'};
 const kindOf=c=>c.k||NAMES[c.n.trim().toLowerCase()]||'';
 /* fichas do mundo aberto que podem ser ligadas */
 const linkable=kinds=>of(v=>v.t==='i'&&v.w===world).map(([id,v])=>{const c=data[world].cats.find(x=>x.id===v.c),k=c&&kindOf(c);return kinds.includes(k)&&[id,kinds.length>1?`${v.n} (${k})`:v.n]}).filter(Boolean);
 /* quem usa a magia vem das fichas de personagem */
 function details(v,kind,id){let t=facts(v.f,kind);
  if(kind==='magias'){const users=linkable(['personagens']).filter(([p])=>(data[p].f?.magias||[]).includes(id)).map(x=>x[1]);if(users.length)t+=(t?'\n':'')+'Usada por: '+users.join(', ')}
+ if(kind==='equipamentos'||kind==='itens'){const add=(label,kinds,key)=>{const l=linkable(kinds).filter(([x])=>(data[x].f?.[key]||[]).includes(id)).map(x=>x[1]);if(l.length)t+=(t?'\n':'')+label+': '+l.join(', ')};
+  add('Pertence a',['personagens'],kind);add('Necessário para as magias',['magias'],'itens')}
  return t}
+/* troca uma ficha entre Equipamentos e Itens, levando junto a ligação nos personagens */
+function move(id,from,to){const target=data[world].cats.find(c=>kindOf(c)===to);if(!target)return say('Crie uma categoria chamada '+to+' neste mundo.');
+ change(d=>{const v=d[id];if(!v)return;v.c=target.id;
+  for(const x of Object.values(d))if(x.w===v.w&&x.f?.[from]?.includes(id)){x.f[from]=x.f[from].filter(i=>i!==id);x.f[to]=[...(x.f[to]||[]),id]}}).catch(()=>{})}
+/* separa a antiga categoria única sem apagar nada */
+const OLD=c=>c.n.trim().toLowerCase()==='itens e equipamentos';
+function split(d){for(const w of Object.values(d)){const c=w.t==='w'&&w.cats.find(OLD);if(!c)continue;c.n='Itens';c.k='itens';
+ if(!w.cats.some(x=>kindOf(x)==='equipamentos'))w.cats.splice(w.cats.indexOf(c),0,{id:uid(),n:'Equipamentos',k:'equipamentos'})}}
 function buildFields(list,values){const readers={};
  $('#ff').replaceChildren(...(list||[]).map(([k,label,type,kinds])=>{const v=values[k];
   if(type==='links'){const opts=linkable(kinds).filter(([id])=>id!==editing),boxes=opts.map(([id])=>el('input',{type:'checkbox',value:id,checked:(v||[]).includes(id)}));
@@ -208,7 +231,8 @@ function setup(){const f=(label,value,type='text')=>{const i=el('input',{type,va
  $('#app').replaceChildren(el('h1',{textContent:'Conectar ao GitHub'}),a,b,c,btn('Conectar',()=>{cfg={owner:o.value.trim(),repo:r.value.trim(),token:t.value.trim()};connect()},'main'))}
 async function connect(){say('Conectando…');
  try{const repo=await api('');if(!repo.private){say('Esse repositório é público. Use um repositório privado para os dados.');cfg=null;return setup()}
-  data=(await readData()).d;localStorage.setItem(KEY,JSON.stringify(cfg));say('Conectado.');render()
+  data=(await readData()).d;localStorage.setItem(KEY,JSON.stringify(cfg));say('Conectado.');
+  if(Object.values(data).some(w=>w.t==='w'&&w.cats.some(OLD)))await change(split);render()
  }catch(e){say('Não conectou: '+e.message+'. Confira usuário, repositório, token e internet.');setup()}}
 function home(){return[el('h1',{textContent:'Atlas de Mundos'}),
  el('div',{className:'row'},btn('Novo mundo',()=>editWorld(),'main'),btn('Atualizar',connect),btn('Desconectar',()=>{localStorage.removeItem(KEY);cfg=null;data={};imgs.clear();setup()})),
@@ -222,7 +246,7 @@ function inside(){const w=data[world],wid=world;if(!w.cats.some(c=>c.id===cat))c
  if(cur){const list=el('div',{}),c=cur.id;
   const entry=(id,v)=>(editing=id,ask(v.n?'Editar ficha':'Nova ficha',v,(n,d,img,f)=>change(all=>{all[id]={t:'i',w:wid,c,n,d,img,...(f&&{f})}}),true,kindOf(cur)));
   const fill=()=>list.replaceChildren(...items(c).filter(([id,v])=>(v.n+' '+v.d+' '+details(v,kindOf(cur),id)).toLowerCase().includes(q.toLowerCase())).map(([id,v])=>
-   el('article',{className:'entry'},el('h3',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:details(v,kindOf(cur),id)}),el('p',{textContent:v.d}),el('div',{className:'row'},btn('Editar',()=>entry(id,v)),del(()=>drop([id]))))));
+   el('article',{className:'entry'},el('h3',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:details(v,kindOf(cur),id)}),el('p',{textContent:v.d}),el('div',{className:'row'},btn('Editar',()=>entry(id,v)),...[['equipamentos','itens','Mover para Itens'],['itens','equipamentos','Mover para Equipamentos']].filter(m=>m[0]===kindOf(cur)).map(m=>btn(m[2],()=>move(id,m[0],m[1]))),del(()=>drop([id]))))));
   const search=el('input',{type:'search',placeholder:'Buscar nesta categoria',value:q,oninput:e=>{q=e.target.value;fill()}});
   box.append(el('h2',{textContent:cur.n}),el('div',{className:'row'},btn('Nova ficha',()=>entry(uid(),{}),'main'),
    btn('Renomear categoria',()=>ask('Renomear categoria',{n:cur.n},n=>editCats(l=>l.map(x=>x.id===c?{...x,n,...(kindOf(x)&&{k:kindOf(x)})}:x)),false)),
