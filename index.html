@@ -113,12 +113,34 @@ const PERSONAGENS=[
 ['relacoes','Relacionamentos','links',['personagens']],
 ['relacoesTexto','Explique os relacionamentos (irmã de..., rival de...)','area'],
 ['afiliacao','Afiliação (guilda, família, reino ou ordem)','text']];
-const FIELDS={fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS};
+const MAGIAS=[
+['escola','Escola / elemento',['Fogo','Água','Terra','Ar','Luz','Trevas','Natureza','Mente','Cura','Necromancia','Outra']],
+['escolaOutra','Se for outra, qual?','text'],
+['tipo','Tipo',['Ataque','Defesa','Suporte','Cura','Invocação','Transformação','Utilidade']],
+['nivel','Nível de dificuldade',['Iniciante','Intermediária','Avançada','Mestra','Proibida']],
+['efeito','Efeito','area'],
+['forma','Forma de conjuração',['Palavras','Gestos','Ritual','Foco ou objeto','Pensamento']],
+['custo','Custo (mana, energia vital, componentes, tempo de vida)','area'],
+['preparo','Tempo de preparo','text'],['alcance','Alcance','text'],['duracao','Duração','text'],
+['riscos','Limitações e riscos','area'],
+['fraqueza','Contra-magia ou fraqueza','area'],
+['quem','Quem pode usar (raças, classes ou condições)','text'],
+['legal','Situação legal',['Livre','Controlada','Proibida']],
+['historia','Origem e história','area'],
+['raridade','Raridade',['Comum','Incomum','Rara','Lendária']],
+['ingredientes','Ingredientes da fauna e flora','links',['fauna','flora']],
+['itens','Itens necessários','links',['itens']],
+['ensino','Cidades onde é ensinada','links',['cidades']]];
+const FIELDS={fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS,magias:MAGIAS};
 let editing='';
 const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias','itens e equipamentos':'itens',itens:'itens'};
 const kindOf=c=>c.k||NAMES[c.n.trim().toLowerCase()]||'';
 /* fichas do mundo aberto que podem ser ligadas */
 const linkable=kinds=>of(v=>v.t==='i'&&v.w===world).map(([id,v])=>{const c=data[world].cats.find(x=>x.id===v.c),k=c&&kindOf(c);return kinds.includes(k)&&[id,kinds.length>1?`${v.n} (${k})`:v.n]}).filter(Boolean);
+/* quem usa a magia vem das fichas de personagem */
+function details(v,kind,id){let t=facts(v.f,kind);
+ if(kind==='magias'){const users=linkable(['personagens']).filter(([p])=>(data[p].f?.magias||[]).includes(id)).map(x=>x[1]);if(users.length)t+=(t?'\n':'')+'Usada por: '+users.join(', ')}
+ return t}
 function buildFields(list,values){const readers={};
  $('#ff').replaceChildren(...(list||[]).map(([k,label,type,kinds])=>{const v=values[k];
   if(type==='links'){const opts=linkable(kinds).filter(([id])=>id!==editing),boxes=opts.map(([id])=>el('input',{type:'checkbox',value:id,checked:(v||[]).includes(id)}));
@@ -126,7 +148,7 @@ function buildFields(list,values){const readers={};
    return el('fieldset',{},el('legend',{textContent:label}),...(opts.length?boxes.map((b,i)=>el('label',{className:'opt'},b,opts[i][1])):['Ainda não há fichas neste mundo para ligar aqui.']))}
   if(type==='link'){const sel=el('select',{},el('option',{value:'',textContent:'Não definido'}),...linkable(kinds).map(([id,n])=>el('option',{value:id,textContent:n})));
    sel.value=v||'';readers[k]=()=>sel.value;return el('label',{},label,sel)}
-  if(k==='bioma'||k==='partes'){const boxes=type.map(o=>el('input',{type:'checkbox',value:o,checked:(v||[]).includes(o)}));
+  if(k==='bioma'||k==='partes'||k==='forma'){const boxes=type.map(o=>el('input',{type:'checkbox',value:o,checked:(v||[]).includes(o)}));
    readers[k]=()=>boxes.filter(b=>b.checked).map(b=>b.value);
    return el('fieldset',{},el('legend',{textContent:label}),...boxes.map(b=>el('label',{className:'opt'},b,b.value)))}
   const i=type==='text'?el('input',{}):type==='area'?el('textarea',{rows:3}):el('select',{},...['',...type].map(o=>el('option',{value:o,textContent:o||'Não definido'})));
@@ -199,8 +221,8 @@ function inside(){const w=data[world],wid=world;if(!w.cats.some(c=>c.id===cat))c
  const box=el('section',{});
  if(cur){const list=el('div',{}),c=cur.id;
   const entry=(id,v)=>(editing=id,ask(v.n?'Editar ficha':'Nova ficha',v,(n,d,img,f)=>change(all=>{all[id]={t:'i',w:wid,c,n,d,img,...(f&&{f})}}),true,kindOf(cur)));
-  const fill=()=>list.replaceChildren(...items(c).filter(([,v])=>(v.n+' '+v.d+' '+facts(v.f,kindOf(cur))).toLowerCase().includes(q.toLowerCase())).map(([id,v])=>
-   el('article',{className:'entry'},el('h3',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:facts(v.f,kindOf(cur))}),el('p',{textContent:v.d}),el('div',{className:'row'},btn('Editar',()=>entry(id,v)),del(()=>drop([id]))))));
+  const fill=()=>list.replaceChildren(...items(c).filter(([id,v])=>(v.n+' '+v.d+' '+details(v,kindOf(cur),id)).toLowerCase().includes(q.toLowerCase())).map(([id,v])=>
+   el('article',{className:'entry'},el('h3',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:details(v,kindOf(cur),id)}),el('p',{textContent:v.d}),el('div',{className:'row'},btn('Editar',()=>entry(id,v)),del(()=>drop([id]))))));
   const search=el('input',{type:'search',placeholder:'Buscar nesta categoria',value:q,oninput:e=>{q=e.target.value;fill()}});
   box.append(el('h2',{textContent:cur.n}),el('div',{className:'row'},btn('Nova ficha',()=>entry(uid(),{}),'main'),
    btn('Renomear categoria',()=>ask('Renomear categoria',{n:cur.n},n=>editCats(l=>l.map(x=>x.id===c?{...x,n,...(kindOf(x)&&{k:kindOf(x)})}:x)),false)),
