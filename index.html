@@ -9,7 +9,7 @@
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c2a;--card:#172838;--ink:#e6eef2;--line:#304759;--acc:#68c0c4;--on:#0f1c2a;--gold:#dbb05a;--bad:#f08a8a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
-main{max-width:960px;margin:auto;padding:20px 16px}
+main{max-width:1150px;margin:auto;padding:20px 16px}
 h1,h2,h3{font-family:Georgia,serif;margin:0;overflow-wrap:anywhere}
 p{white-space:pre-wrap;overflow-wrap:anywhere}
 button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;padding:6px 12px}
@@ -33,10 +33,12 @@ select{display:block;width:100%;font:inherit;background:var(--bg);color:var(--in
 .card .up{position:absolute;top:10px;right:10px;width:42px;height:42px;padding:0;font-size:1.4rem;border:2px solid var(--ink)}
 input[hidden]{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{border-radius:20px;border-color:var(--acc)}
-.org{text-align:center;margin-top:12px}.ramos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;border-top:3px solid var(--gold);padding-top:12px;margin-top:0}
+.org{text-align:center;margin-top:12px}.ramos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;border-top:3px solid var(--gold);padding-top:12px;margin-top:0}
 .col{display:flex;flex-direction:column;align-items:center}.col>h3{font-size:1.05rem}.col>p{margin:4px 0;font-size:.9rem}
 .line{width:3px;height:14px;background:var(--gold);margin:0 auto;flex:none}
 .rank{display:block;width:100%;max-width:280px;margin:0 auto;border:2px solid var(--gold);border-radius:12px;overflow-wrap:anywhere}.rank small{display:block}
+.div{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;border-top:3px solid var(--gold);padding-top:12px}
+.main-div{flex:3 1 420px;min-width:0}.arc{flex:1 1 200px;border:2px dashed var(--gold);border-radius:12px;padding:12px}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(460px,92vw)}
 label{display:block;margin:10px 0}
 input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
@@ -227,13 +229,16 @@ function addEcc(d){for(const w of Object.values(d).filter(NOECC)){w.ecc=1;if(w.c
 const RAMOS=[null,
 ['Militar','Ordo Custodiae','Custodia et Fortitudo','Proteção e Fortaleza'],
 ['Inquisitorial','Ordo Vigilantiae','Vigilantia et Veritas','Vigilância e Verdade'],
-['Beneficente','Ordo Misericordiae','Servire est Amare','Servir é Amar']];
+['Beneficente','Ordo Misericordiae','Servire est Amare','Servir é Amar'],
+['Arcano','Ordo Arcanum','Silentium et Disciplina','Silêncio e Disciplina']];
 const ranks=()=>[['Sumo Patriarca','Conselho dos Anciãos'],
 ['Grande Mestre da Ordem Militar','Marechal da Ordem','Comandante de Campo','Capitão de Guarda','Protetor','Guardião','Aspirante'],
 ['Grande Inquisidor','Inquisidor-Mor','Inquisidor Regional','Inquisidor','Ajudante Inquisidor'],
-['Grande Prior da Caridade','Mordomo-Mor','Diretor de Assistência','Coordenador de Obras','Sacerdote','Diácono de Serviço','Auxiliar de Caridade','Serviço Inicial']
+['Grande Prior da Caridade','Mordomo-Mor','Diretor de Assistência','Coordenador de Obras','Sacerdote','Diácono de Serviço','Auxiliar de Caridade','Serviço Inicial'],
+['Custos Baluarte','Magister Arcanum','Praeceptor','Discipulus','Novicius Arcanum']
 ].map((l,g)=>l.map((n,i)=>({id:`p${g}-${i}`,n,fun:'',m:[]})));
-const patOf=w=>w.pat||ranks();
+/* mantém o que já foi salvo e completa com os ramos novos */
+const patOf=w=>ranks().map((l,i)=>w.pat?.[i]||l);
 const changePat=fn=>{const id=world;return change(d=>{if(!d[id])return;const pat=patOf(d[id]);fn(pat);d[id].pat=pat}).catch(()=>{})};
 function openRank(g,r){const d=$('#view'),chars=linkable(['personagens']),names=new Map(chars),chosen=new Set(r.m.filter(x=>names.has(x)));
  const name=el('input',{value:r.n,maxLength:100}),fun=el('textarea',{rows:4,value:r.fun||''}),chips=el('div',{className:'chips'}),sel=el('select',{});
@@ -247,11 +252,13 @@ function openRank(g,r){const d=$('#view'),chars=linkable(['personagens']),names=
   el('div',{className:'row'},btn('Salvar',()=>edit(l=>{const x=l.find(y=>y.id===r.id);if(x)Object.assign(x,{n:name.value.trim()||r.n,fun:fun.value.trim(),m:[...chosen]})}),'main'),
    del(()=>edit(l=>{const i=l.findIndex(y=>y.id===r.id);if(i>=0)l.splice(i,1)})),btn('Fechar',()=>d.close())));d.showModal()}
 function church(){const names=new Map(linkable(['personagens'])),pat=patOf(data[world]);
- const col=g=>{const nodes=pat[g].flatMap((x,i)=>{const b=btn('',()=>openRank(g,x),'rank');b.append(el('strong',{textContent:x.n}),el('small',{textContent:x.m.map(m=>names.get(m)).filter(Boolean).join(', ')}));return i?[el('div',{className:'line'}),b]:[b]});
+ const col=(g,list=pat[g],add=true)=>{const nodes=list.flatMap((x,i)=>{const b=btn('',()=>openRank(g,x),'rank');b.append(el('strong',{textContent:x.n}),el('small',{textContent:x.m.map(m=>names.get(m)).filter(Boolean).join(', ')}));return i?[el('div',{className:'line'}),b]:[b]});
   const h=RAMOS[g];
   return el('div',{className:'col'},...(h?[el('h3',{textContent:h[0]+' · '+h[1]}),el('p',{textContent:h[2]+' ('+h[3]+')'})]:[]),...nodes,
-   btn('+ Patente',()=>ask('Nova patente',{},n=>{const id=uid();changePat(p=>p[g].push({id,n,fun:'',m:[]}))},false)))};
- return el('div',{className:'org'},el('h2',{textContent:'Ecclesia Sancta'}),el('p',{textContent:'Unitas in Diversitate (Unidade na Diversidade)'}),col(0),el('div',{className:'line'}),el('div',{className:'ramos'},col(1),col(2),col(3)))}
+   ...(add?[btn('+ Patente',()=>ask('Nova patente',{},n=>{const id=uid();changePat(p=>p[g].push({id,n,fun:'',m:[]}))},false))]:[]))};
+ return el('div',{className:'org'},el('h2',{textContent:'Ecclesia Sancta'}),el('p',{textContent:'Unitas in Diversitate (Unidade na Diversidade)'}),col(0,pat[0].slice(0,1),false),el('div',{className:'line'}),
+  el('div',{className:'div'},el('div',{className:'main-div'},col(0,pat[0].slice(1)),el('div',{className:'line'}),el('div',{className:'ramos'},col(1),col(2),col(3))),
+   el('div',{className:'arc'},el('p',{textContent:'Divisão independente, ligada ao Sumo Patriarca'}),col(4),el('p',{textContent:'Ordem do Arcano / Ordem do Segredo'}))))}
 function split(d){for(const w of Object.values(d)){const c=w.t==='w'&&w.cats.find(OLD);if(!c)continue;c.n='Itens';c.k='itens';
  if(!w.cats.some(x=>kindOf(x)==='equipamentos'))w.cats.splice(w.cats.indexOf(c),0,{id:uid(),n:'Equipamentos',k:'equipamentos'})}}
 function buildFields(list,values){const readers={};
