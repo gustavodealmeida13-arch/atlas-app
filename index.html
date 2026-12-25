@@ -32,6 +32,7 @@ select{display:block;width:100%;font:inherit;background:var(--bg);color:var(--in
 .card.photo .open{color:#fff;background:linear-gradient(transparent 20%,#000c);text-shadow:0 1px 3px #000}
 .card .up{position:absolute;top:10px;right:10px;width:42px;height:42px;padding:0;font-size:1.4rem;border:2px solid var(--ink)}
 input[hidden]{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{border-radius:20px;border-color:var(--acc)}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(460px,92vw)}
 label{display:block;margin:10px 0}
 input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
@@ -198,14 +199,17 @@ function split(d){for(const w of Object.values(d)){const c=w.t==='w'&&w.cats.fin
  if(!w.cats.some(x=>kindOf(x)==='equipamentos'))w.cats.splice(w.cats.indexOf(c),0,{id:uid(),n:'Equipamentos',k:'equipamentos'})}}
 function buildFields(list,values){const readers={};
  $('#ff').replaceChildren(...(list||[]).map(([k,label,type,kinds])=>{const v=values[k];
-  if(type==='links'){const opts=linkable(kinds).filter(([id])=>id!==editing),boxes=opts.map(([id])=>el('input',{type:'checkbox',value:id,checked:(v||[]).includes(id)}));
-   readers[k]=()=>boxes.filter(b=>b.checked).map(b=>b.value);
-   return el('fieldset',{},el('legend',{textContent:label}),...(opts.length?boxes.map((b,i)=>el('label',{className:'opt'},b,opts[i][1])):['Ainda não há fichas neste mundo para ligar aqui.']))}
+  if(type==='links'||['bioma','partes','forma'].includes(k)){
+   const opts=type==='links'?linkable(kinds).filter(([id])=>id!==editing):type.map(o=>[o,o]),names=new Map(opts);
+   const chosen=new Set([].concat(v||[]).filter(x=>names.has(x))),chips=el('div',{className:'chips'}),sel=el('select',{});
+   sel.setAttribute('aria-label',label);
+   const draw=()=>{chips.replaceChildren(...[...chosen].map(id=>{const t=btn(names.get(id)+'  ✕',()=>{chosen.delete(id);draw()});t.setAttribute('aria-label','Tirar '+names.get(id));return t}));
+    sel.replaceChildren(el('option',{value:'',textContent:'Selecionar para adicionar…'}),...opts.filter(([id])=>!chosen.has(id)).map(([id,n])=>el('option',{value:id,textContent:n})))};
+   sel.onchange=()=>{if(sel.value)chosen.add(sel.value);draw()};draw();
+   readers[k]=()=>[...chosen];
+   return el('fieldset',{},el('legend',{textContent:label}),...(opts.length?[sel,chips]:['Ainda não há fichas neste mundo para ligar aqui.']))}
   if(type==='link'){const sel=el('select',{},el('option',{value:'',textContent:'Não definido'}),...linkable(kinds).map(([id,n])=>el('option',{value:id,textContent:n})));
    sel.value=v||'';readers[k]=()=>sel.value;return el('label',{},label,sel)}
-  if(k==='bioma'||k==='partes'||k==='forma'){const boxes=type.map(o=>el('input',{type:'checkbox',value:o,checked:(v||[]).includes(o)}));
-   readers[k]=()=>boxes.filter(b=>b.checked).map(b=>b.value);
-   return el('fieldset',{},el('legend',{textContent:label}),...boxes.map(b=>el('label',{className:'opt'},b,b.value)))}
   const i=type==='text'?el('input',{}):type==='area'?el('textarea',{rows:3}):el('select',{},...['',...type].map(o=>el('option',{value:o,textContent:o||'Não definido'})));
   i.value=v||'';readers[k]=()=>i.value.trim();return el('label',{},label,i)}));
  return()=>Object.fromEntries(Object.entries(readers).map(([k,f])=>[k,f()]))}
