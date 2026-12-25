@@ -26,7 +26,7 @@ fieldset{border:1px solid var(--line);border-radius:6px;margin:10px 0}
 .opt{display:inline-block;margin:4px 12px 4px 0}.opt input{display:inline;width:auto;margin-right:4px}
 select{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:14px}
-.card{position:relative;min-height:130px;border:3px solid var(--ink);border-radius:22px;overflow:hidden;background:var(--card) center/cover;display:flex}
+.card{position:relative;min-height:130px;border:2px solid var(--line);border-radius:22px;overflow:hidden;background:var(--card) center/cover;display:flex}
 .card .open{flex:1;border:0;background:none;text-align:left;padding:16px 62px 16px 16px;display:flex;flex-direction:column;justify-content:flex-end;overflow-wrap:anywhere;min-width:0}
 .card strong{font:700 1.2rem/1.2 Georgia,serif}
 .card.photo .open{color:#fff;background:linear-gradient(transparent 20%,#000c);text-shadow:0 1px 3px #000}
@@ -39,6 +39,10 @@ input[hidden]{display:none}
 .rank{display:block;width:100%;max-width:280px;margin:0 auto;border:2px solid var(--gold);border-radius:12px;overflow-wrap:anywhere}.rank small{display:block}
 .div{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;border-top:3px solid var(--gold);padding-top:12px}
 .main-div{flex:3 1 420px;min-width:0}.arc{flex:1 1 200px;border:2px dashed var(--gold);border-radius:12px;padding:12px}
+.card[data-r]{border-width:6px}
+.card[data-r=comum]{border-color:#8a8f94}.card[data-r=incomum]{border-color:#f07d18}.card[data-r=raro]{border-color:#1e6fe0}.card[data-r=lendario]{border-color:#8b3fd1}
+.card[data-r=sagrado]{border-color:#ffe81f}.card[data-r=divino]{border-color:#c8900a;box-shadow:0 0 10px #e0a81c}
+.card[data-r=estelar]{border-color:#cdd8e6;box-shadow:0 0 0 1px #7d8b9c,0 0 12px #b9cbe2}.card[data-r=desconhecido]{border-color:#000;box-shadow:0 0 0 1px #777}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(460px,92vw)}
 label{display:block;margin:10px 0}
 input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
@@ -77,9 +81,9 @@ const FAUNA=[
 ['atividade','Atividade',['Diurno','Noturno','Crepuscular']],
 ['habilidades','Habilidades especiais (veneno, camuflagem, voo, magia)','text'],
 ['usos','Usos e recursos (montaria, domesticação, couro, ingredientes)','text'],
-['raridade','Raridade',['Comum','Incomum','Raro','Lendário']]];
+['raridade','Raridade',['Comum','Incomum','Raro','Lendário','Sagrado','Divino','Estelar','Desconhecido']]];
 const NIVEL=['1 (inofensivo)','2 (baixo)','3 (moderado)','4 (alto)','5 (mortal)'];
-const RARO=['Comum','Incomum','Raro','Lendário'];
+const RARO=['Comum','Incomum','Raro','Lendário','Sagrado','Divino','Estelar','Desconhecido'];
 const FLORA=[FAUNA[0],FAUNA[1],
 ['classe','Classificação',['Árvore','Arbusto','Erva','Flor','Cipó/trepadeira','Fungo','Musgo','Planta aquática','Outra']],
 ['classeOutra','Se for outra, qual?','text'],
@@ -145,7 +149,7 @@ const MAGIAS=[
 ['quem','Quem pode usar (raças, classes ou condições)','text'],
 ['legal','Situação legal',['Livre','Controlada','Proibida']],
 ['historia','Origem e história','area'],
-['raridade','Raridade',['Comum','Incomum','Rara','Lendária']],
+['raridade','Raridade',['Comum','Incomum','Rara','Lendária','Sagrada','Divina','Estelar','Desconhecida']],
 ['ingredientes','Ingredientes da fauna e flora','links',['fauna','flora']],
 ['itens','Itens e equipamentos necessários','links',['equipamentos','itens']],
 ['ensino','Cidades onde é ensinada','links',['cidades']]];
@@ -313,6 +317,8 @@ async function setImage(id,file){try{say('Enviando imagem…');const path=`image
   await putFile(path,await shrink(file));await change(d=>{if(d[id])d[id].img=path});if(old)await removeImg(old)
  }catch(e){say('A imagem não foi salva: '+e.message)}}
 const SUB={deidades:['nivel'],faccoes:['tipo','tipoOutro'],fauna:['bioma','biomaOutro'],flora:['bioma','biomaOutro'],cidades:['bioma','biomaOutro'],personagens:['ocupacao','raca'],magias:['escola','escolaOutra'],equipamentos:['tipo','tipoOutro'],itens:['tipo','consumivel']};
+/* chave de cor: aceita masculino e feminino (Rara, Lendária...) */
+const COR={Comum:'comum',Incomum:'incomum',Raro:'raro',Rara:'raro','Lendário':'lendario','Lendária':'lendario',Sagrado:'sagrado',Sagrada:'sagrado',Divino:'divino',Divina:'divino',Estelar:'estelar',Desconhecido:'desconhecido',Desconhecida:'desconhecido'};
 function card(id,v,kind,actions){const sub=(SUB[kind]||[]).flatMap(k=>v.f?.[k]||[]).map(x=>kind==='itens'&&(x==='Sim'||x==='Não')?(x==='Sim'?'Consumível':'Não consumível'):x).join(', ');
  const open=btn('',()=>{const d=$('#view'),run=fn=>()=>{d.close();fn()};
   d.replaceChildren(el('h2',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:details(v,kind,id)}),el('p',{textContent:v.d||''}),
@@ -321,6 +327,7 @@ function card(id,v,kind,actions){const sub=(SUB[kind]||[]).flatMap(k=>v.f?.[k]||
  const file=el('input',{type:'file',accept:'image/*',hidden:true,onchange:()=>file.files[0]&&setImage(id,file.files[0])});
  const up=btn('⇧',()=>file.click(),'up');up.title='Carregar imagem de fundo';up.setAttribute('aria-label','Carregar imagem de fundo de '+v.n);
  const box=el('article',{className:'card'},open,up,file);
+ if(COR[v.f?.raridade])box.dataset.r=COR[v.f.raridade];
  if(v.img)load(v.img).then(u=>{box.style.backgroundImage=`url("${u}")`;box.classList.add('photo')},()=>say('Uma imagem não carregou.'));
  return box}
 function picture(path,alt){const e=el('img',{alt});if(!path)return'';
