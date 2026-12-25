@@ -322,8 +322,8 @@ function inside(){const w=data[world],wid=world;if(!w.cats.some(c=>c.id===cat))c
    card(id,v,kindOf(cur),[['Editar',()=>entry(id,v)],...[['equipamentos','itens','Mover para Itens'],['itens','equipamentos','Mover para Equipamentos']].filter(m=>m[0]===kindOf(cur)).map(m=>[m[2],()=>move(id,m[0],m[1])])])));
   const search=el('input',{type:'search',placeholder:'Buscar nesta categoria',value:q,oninput:e=>{q=e.target.value;fill()}});
   box.append(el('h2',{textContent:cur.n}),el('div',{className:'row'},btn('Nova ficha',()=>entry(uid(),{}),'main'),
-   btn('Renomear categoria',()=>ask('Renomear categoria',{n:cur.n},n=>editCats(l=>l.map(x=>x.id===c?{...x,n,...(kindOf(x)&&{k:kindOf(x)})}:x)),false)),
-   del(async()=>{await drop(items(c).map(x=>x[0]));editCats(l=>l.filter(x=>x.id!==c))})),search,list);fill()}
+   ...(kindOf(cur)?[]:[btn('Renomear categoria',()=>ask('Renomear categoria',{n:cur.n},n=>editCats(l=>l.map(x=>x.id===c?{...x,n,...(kindOf(x)&&{k:kindOf(x)})}:x)),false)),
+   del(async()=>{await drop(items(c).map(x=>x[0]));editCats(l=>l.filter(x=>x.id!==c))})])),search,list);fill()}
  return[btn('Voltar aos mundos',()=>{world=null;render()}),el('div',{className:'split'},nav,box)]}
 function render(){if(!cfg)return;if(world&&!data[world])world=null;$('#app').replaceChildren(...(world?inside():home()))}
 try{cfg=JSON.parse(localStorage.getItem(KEY))}catch(e){}
