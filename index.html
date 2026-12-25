@@ -33,6 +33,10 @@ select{display:block;width:100%;font:inherit;background:var(--bg);color:var(--in
 .card .up{position:absolute;top:10px;right:10px;width:42px;height:42px;padding:0;font-size:1.4rem;border:2px solid var(--ink)}
 input[hidden]{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{border-radius:20px;border-color:var(--acc)}
+.org{text-align:center;margin-top:12px}.ramos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;border-top:3px solid var(--gold);padding-top:12px;margin-top:0}
+.col{display:flex;flex-direction:column;align-items:center}.col>h3{font-size:1.05rem}.col>p{margin:4px 0;font-size:.9rem}
+.line{width:3px;height:14px;background:var(--gold);margin:0 auto;flex:none}
+.rank{display:block;width:100%;max-width:280px;margin:0 auto;border:2px solid var(--gold);border-radius:12px;overflow-wrap:anywhere}.rank small{display:block}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(460px,92vw)}
 label{display:block;margin:10px 0}
 input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
@@ -54,7 +58,7 @@ input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:
 <dialog id="view"></dialog>
 <script>
 const $=s=>document.querySelector(s),KEY='atlas-github';
-const DEF=['Fauna','Flora','Cidades','Personagens','Facções','Deidades','Magias','Equipamentos','Itens'];
+const DEF=['Fauna','Flora','Cidades','Personagens','Facções','Deidades','Ecclesia Sancta','Magias','Equipamentos','Itens'];
 let cfg=null,data={},world=null,cat=null,q='',queue=Promise.resolve();
 const imgs=new Map();
 /* [chave, rótulo, tipo ou opções] */
@@ -189,7 +193,7 @@ const DEIDADES=[
 ['sagrados','Animais e plantas sagrados','links',['fauna','flora']]];
 const FIELDS={deidades:DEIDADES,faccoes:FACCOES,fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS,magias:MAGIAS,equipamentos:EQUIPAMENTOS,itens:ITENS};
 let editing='';
-const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias','facções':'faccoes',deidades:'deidades',equipamentos:'equipamentos','itens e equipamentos':'itens',itens:'itens'};
+const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias','facções':'faccoes',deidades:'deidades','ecclesia sancta':'igreja',equipamentos:'equipamentos','itens e equipamentos':'itens',itens:'itens'};
 const kindOf=c=>c.k||NAMES[c.n.trim().toLowerCase()]||'';
 /* fichas do mundo aberto que podem ser ligadas */
 const linkable=kinds=>of(v=>v.t==='i'&&v.w===world).map(([id,v])=>{const c=data[world].cats.find(x=>x.id===v.c),k=c&&kindOf(c);return kinds.includes(k)&&[id,kinds.length>1?`${v.n} (${k})`:v.n]}).filter(Boolean);
@@ -200,6 +204,7 @@ function details(v,kind,id){let t=facts(v.f,kind);
   add('Pertence a',['personagens'],kind);add('Necessário para as magias',['magias'],'itens')}
  if(kind==='faccoes'){const l=linkable(['personagens']).filter(([x])=>(data[x].f?.faccoes||[]).includes(id)).map(x=>x[1]);if(l.length)t+=(t?'\n':'')+'Membros: '+l.join(', ')}
  if(kind==='deidades'){const l=linkable(['personagens']).filter(([x])=>data[x].f?.divindade===id).map(x=>x[1]);if(l.length)t+=(t?'\n':'')+'Devotos: '+l.join(', ')}
+ if(kind==='personagens'){const l=patOf(data[world]).flat().filter(x=>x.m.includes(id)).map(x=>x.n);if(l.length)t+=(t?'\n':'')+'Ecclesia Sancta: '+l.join(', ')}
  return t}
 /* troca uma ficha entre Equipamentos e Itens, levando junto a ligação nos personagens */
 function move(id,from,to){const target=data[world].cats.find(c=>kindOf(c)===to);if(!target)return say('Crie uma categoria chamada '+to+' neste mundo.');
@@ -215,6 +220,38 @@ function addFac(d){for(const w of Object.values(d).filter(NOFAC)){w.fac=1;if(w.c
 const NODEI=w=>w.t==='w'&&!w.dei;
 function addDei(d){for(const w of Object.values(d).filter(NODEI)){w.dei=1;if(w.cats.some(c=>kindOf(c)==='deidades'))continue;
  const i=w.cats.findIndex(c=>kindOf(c)==='faccoes');w.cats.splice(i<0?w.cats.length:i+1,0,{id:uid(),n:'Deidades',k:'deidades'})}}
+/* Ecclesia Sancta: criada uma única vez nos mundos antigos */
+const NOECC=w=>w.t==='w'&&!w.ecc;
+function addEcc(d){for(const w of Object.values(d).filter(NOECC)){w.ecc=1;if(w.cats.some(c=>kindOf(c)==='igreja'))continue;
+ const i=w.cats.findIndex(c=>kindOf(c)==='deidades');w.cats.splice(i<0?w.cats.length:i+1,0,{id:uid(),n:'Ecclesia Sancta',k:'igreja'})}}
+const RAMOS=[null,
+['Militar','Ordo Custodiae','Custodia et Fortitudo','Proteção e Fortaleza'],
+['Inquisitorial','Ordo Vigilantiae','Vigilantia et Veritas','Vigilância e Verdade'],
+['Beneficente','Ordo Misericordiae','Servire est Amare','Servir é Amar']];
+const ranks=()=>[['Sumo Patriarca','Conselho dos Anciãos'],
+['Grande Mestre da Ordem Militar','Marechal da Ordem','Comandante de Campo','Capitão de Guarda','Protetor','Guardião','Aspirante'],
+['Grande Inquisidor','Inquisidor-Mor','Inquisidor Regional','Inquisidor','Ajudante Inquisidor'],
+['Grande Prior da Caridade','Mordomo-Mor','Diretor de Assistência','Coordenador de Obras','Sacerdote','Diácono de Serviço','Auxiliar de Caridade','Serviço Inicial']
+].map((l,g)=>l.map((n,i)=>({id:`p${g}-${i}`,n,fun:'',m:[]})));
+const patOf=w=>w.pat||ranks();
+const changePat=fn=>{const id=world;return change(d=>{if(!d[id])return;const pat=patOf(d[id]);fn(pat);d[id].pat=pat}).catch(()=>{})};
+function openRank(g,r){const d=$('#view'),chars=linkable(['personagens']),names=new Map(chars),chosen=new Set(r.m.filter(x=>names.has(x)));
+ const name=el('input',{value:r.n,maxLength:100}),fun=el('textarea',{rows:4,value:r.fun||''}),chips=el('div',{className:'chips'}),sel=el('select',{});
+ sel.setAttribute('aria-label','Vincular personagem');
+ const draw=()=>{chips.replaceChildren(...[...chosen].map(id=>btn(names.get(id)+'  ✕',()=>{chosen.delete(id);draw()})));
+  sel.replaceChildren(el('option',{value:'',textContent:'Selecionar para vincular…'}),...chars.filter(([id])=>!chosen.has(id)).map(([id,n])=>el('option',{value:id,textContent:n})))};
+ sel.onchange=()=>{if(sel.value)chosen.add(sel.value);draw()};draw();
+ const edit=fn=>{d.close();changePat(p=>fn(p[g]))};
+ d.replaceChildren(el('h2',{textContent:r.n}),el('fieldset',{},el('legend',{textContent:'Personagens nesta patente'}),...(chars.length?[sel,chips]:['Crie um personagem neste mundo para vinculá-lo.'])),
+  el('label',{},'Nome da patente',name),el('label',{},'Funções',fun),
+  el('div',{className:'row'},btn('Salvar',()=>edit(l=>{const x=l.find(y=>y.id===r.id);if(x)Object.assign(x,{n:name.value.trim()||r.n,fun:fun.value.trim(),m:[...chosen]})}),'main'),
+   del(()=>edit(l=>{const i=l.findIndex(y=>y.id===r.id);if(i>=0)l.splice(i,1)})),btn('Fechar',()=>d.close())));d.showModal()}
+function church(){const names=new Map(linkable(['personagens'])),pat=patOf(data[world]);
+ const col=g=>{const nodes=pat[g].flatMap((x,i)=>{const b=btn('',()=>openRank(g,x),'rank');b.append(el('strong',{textContent:x.n}),el('small',{textContent:x.m.map(m=>names.get(m)).filter(Boolean).join(', ')}));return i?[el('div',{className:'line'}),b]:[b]});
+  const h=RAMOS[g];
+  return el('div',{className:'col'},...(h?[el('h3',{textContent:h[0]+' · '+h[1]}),el('p',{textContent:h[2]+' ('+h[3]+')'})]:[]),...nodes,
+   btn('+ Patente',()=>ask('Nova patente',{},n=>{const id=uid();changePat(p=>p[g].push({id,n,fun:'',m:[]}))},false)))};
+ return el('div',{className:'org'},el('h2',{textContent:'Ecclesia Sancta'}),el('p',{textContent:'Unitas in Diversitate (Unidade na Diversidade)'}),col(0),el('div',{className:'line'}),el('div',{className:'ramos'},col(1),col(2),col(3)))}
 function split(d){for(const w of Object.values(d)){const c=w.t==='w'&&w.cats.find(OLD);if(!c)continue;c.n='Itens';c.k='itens';
  if(!w.cats.some(x=>kindOf(x)==='equipamentos'))w.cats.splice(w.cats.indexOf(c),0,{id:uid(),n:'Equipamentos',k:'equipamentos'})}}
 function buildFields(list,values){const readers={};
@@ -294,7 +331,7 @@ function ask(title,v,save,full=true,kind=''){const d=$('#dlg');const read=buildF
 const of=f=>Object.entries(data).filter(([,v])=>f(v)).sort((a,b)=>a[1].n.localeCompare(b[1].n,'pt'));
 async function drop(ids){const paths=ids.map(i=>data[i]?.img).filter(Boolean);
  try{await change(d=>ids.forEach(i=>delete d[i]));for(const p of paths)await removeImg(p)}catch(e){say('Falha ao remover: '+e.message)}}
-function editWorld(id){const w=data[id]||{t:'w',fac:1,dei:1,cats:DEF.map(n=>({id:uid(),n}))},key=id||uid();
+function editWorld(id){const w=data[id]||{t:'w',fac:1,dei:1,ecc:1,cats:DEF.map(n=>({id:uid(),n}))},key=id||uid();
  ask(id?'Editar mundo':'Novo mundo',w,(n,d,img)=>change(all=>{all[key]={...w,...all[key],n,d,img}}))}
 const editCats=fn=>{const id=world;change(d=>{if(d[id])d[id].cats=fn(d[id].cats)}).catch(()=>{})};
 function setup(){const f=(label,value,type='text')=>{const i=el('input',{type,value});return[el('label',{},label,i),i]};
@@ -305,7 +342,8 @@ async function connect(){say('Conectando…');
   data=(await readData()).d;localStorage.setItem(KEY,JSON.stringify(cfg));say('Conectado.');
   if(Object.values(data).some(w=>w.t==='w'&&w.cats.some(OLD)))await change(split);
   if(Object.values(data).some(NOFAC))await change(addFac);
-  if(Object.values(data).some(NODEI))await change(addDei);render()
+  if(Object.values(data).some(NODEI))await change(addDei);
+  if(Object.values(data).some(NOECC))await change(addEcc);render()
  }catch(e){say('Não conectou: '+e.message+'. Confira usuário, repositório, token e internet.');setup()}}
 function home(){return[el('h1',{textContent:'Atlas de Mundos'}),
  el('div',{className:'row'},btn('Novo mundo',()=>editWorld(),'main'),btn('Atualizar',connect),btn('Desconectar',()=>{localStorage.removeItem(KEY);cfg=null;data={};imgs.clear();setup()})),
@@ -313,10 +351,11 @@ function home(){return[el('h1',{textContent:'Atlas de Mundos'}),
   el('div',{className:'row'},btn('Editar',()=>editWorld(id)),del(()=>drop([id,...of(v=>v.w===id).map(x=>x[0])])))))]}
 function inside(){const w=data[world],wid=world;if(!w.cats.some(c=>c.id===cat))cat=w.cats[0]?.id;
  const cur=w.cats.find(c=>c.id===cat),items=c=>of(v=>v.t==='i'&&v.w===wid&&v.c===c);
- const nav=el('nav',{},el('h3',{textContent:w.n}),...w.cats.map(c=>{const b=btn(`${c.n} (${items(c.id).length})`,()=>{cat=c.id;q='';render()});b.setAttribute('aria-current',c.id===cat);return b}),
+ const nav=el('nav',{},el('h3',{textContent:w.n}),...w.cats.map(c=>{const b=btn(kindOf(c)==='igreja'?c.n:`${c.n} (${items(c.id).length})`,()=>{cat=c.id;q='';render()});b.setAttribute('aria-current',c.id===cat);return b}),
   btn('+ Nova categoria',()=>{const id=uid();ask('Nova categoria',{},n=>{cat=id;editCats(l=>[...l,{id,n}])},false)}));
  const box=el('section',{});
- if(cur){const list=el('div',{className:'grid'}),c=cur.id;
+ if(cur&&kindOf(cur)==='igreja')box.append(church());
+ else if(cur){const list=el('div',{className:'grid'}),c=cur.id;
   const entry=(id,v)=>(editing=id,ask(v.n?'Editar ficha':'Nova ficha',v,(n,d,img,f)=>change(all=>{all[id]={t:'i',w:wid,c,n,d,img,...(f&&{f})}}),true,kindOf(cur)));
   const fill=()=>list.replaceChildren(...items(c).filter(([id,v])=>(v.n+' '+v.d+' '+details(v,kindOf(cur),id)).toLowerCase().includes(q.toLowerCase())).map(([id,v])=>
    card(id,v,kindOf(cur),[['Editar',()=>entry(id,v)],...[['equipamentos','itens','Mover para Itens'],['itens','equipamentos','Mover para Equipamentos']].filter(m=>m[0]===kindOf(cur)).map(m=>[m[2],()=>move(id,m[0],m[1])])])));
