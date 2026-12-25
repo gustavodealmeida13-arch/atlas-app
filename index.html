@@ -54,7 +54,7 @@ input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:
 <dialog id="view"></dialog>
 <script>
 const $=s=>document.querySelector(s),KEY='atlas-github';
-const DEF=['Fauna','Flora','Cidades','Personagens','Facções','Magias','Equipamentos','Itens'];
+const DEF=['Fauna','Flora','Cidades','Personagens','Facções','Deidades','Magias','Equipamentos','Itens'];
 let cfg=null,data={},world=null,cat=null,q='',queue=Promise.resolve();
 const imgs=new Map();
 /* [chave, rótulo, tipo ou opções] */
@@ -123,6 +123,7 @@ const PERSONAGENS=[
 ['relacoes','Relacionamentos','links',['personagens']],
 ['relacoesTexto','Explique os relacionamentos (irmã de..., rival de...)','area'],
 ['faccoes','Facções','links',['faccoes']],
+['divindade','Divindade','link',['deidades']],
 ['afiliacao','Afiliação (guilda, família, reino ou ordem)','text']];
 const MAGIAS=[
 ['escola','Escola / elemento',['Fogo','Água','Terra','Ar','Luz','Trevas','Natureza','Mente','Cura','Necromancia','Outra']],
@@ -172,9 +173,23 @@ const FACCOES=[
 ['aliadas','Facções aliadas','links',['faccoes']],
 ['rivais','Facções rivais','links',['faccoes']],
 ['posses','Equipamentos e itens importantes','links',['equipamentos','itens']]];
-const FIELDS={faccoes:FACCOES,fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS,magias:MAGIAS,equipamentos:EQUIPAMENTOS,itens:ITENS};
+const DEIDADES=[
+['criador','Criador (outra deidade)','link',['deidades']],
+['criadorOutro','Outro criador (ex.: o Vazio)','text'],
+['alinhamento','Alinhamento',['Leal e bom','Neutro e bom','Caótico e bom','Leal e neutro','Neutro','Caótico e neutro','Leal e mau','Neutro e mau','Caótico e mau']],
+['nivel','Nível',['Primordial','Maior','Intermediária','Menor','Semideus','Entidade']],
+['dominios','Domínios',['Vida','Morte','Guerra','Natureza','Mar','Sol','Lua','Conhecimento','Trapaça','Forja','Amor','Caos','Ordem']],
+['situacao','Situação',['Ativa','Adormecida','Selada','Esquecida','Morta']],
+['simbolo','Símbolo','text'],['manifestacao','Forma de manifestação','area'],
+['poderes','Poderes e milagres','area'],['dogmas','Dogmas e proibições','area'],
+['rituais','Rituais, oferendas e datas sagradas','area'],['plano','Plano ou morada','text'],['mitos','Mitos e história','area'],
+['aliadas','Deidades aliadas','links',['deidades']],['inimigas','Deidades inimigas','links',['deidades']],
+['cultos','Igrejas e cultos','links',['faccoes']],['cidades','Cidades onde é cultuada','links',['cidades']],
+['magias','Magias concedidas','links',['magias']],['artefatos','Artefatos','links',['equipamentos']],
+['sagrados','Animais e plantas sagrados','links',['fauna','flora']]];
+const FIELDS={deidades:DEIDADES,faccoes:FACCOES,fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS,magias:MAGIAS,equipamentos:EQUIPAMENTOS,itens:ITENS};
 let editing='';
-const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias','facções':'faccoes',equipamentos:'equipamentos','itens e equipamentos':'itens',itens:'itens'};
+const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias','facções':'faccoes',deidades:'deidades',equipamentos:'equipamentos','itens e equipamentos':'itens',itens:'itens'};
 const kindOf=c=>c.k||NAMES[c.n.trim().toLowerCase()]||'';
 /* fichas do mundo aberto que podem ser ligadas */
 const linkable=kinds=>of(v=>v.t==='i'&&v.w===world).map(([id,v])=>{const c=data[world].cats.find(x=>x.id===v.c),k=c&&kindOf(c);return kinds.includes(k)&&[id,kinds.length>1?`${v.n} (${k})`:v.n]}).filter(Boolean);
@@ -184,6 +199,7 @@ function details(v,kind,id){let t=facts(v.f,kind);
  if(kind==='equipamentos'||kind==='itens'){const add=(label,kinds,key)=>{const l=linkable(kinds).filter(([x])=>(data[x].f?.[key]||[]).includes(id)).map(x=>x[1]);if(l.length)t+=(t?'\n':'')+label+': '+l.join(', ')};
   add('Pertence a',['personagens'],kind);add('Necessário para as magias',['magias'],'itens')}
  if(kind==='faccoes'){const l=linkable(['personagens']).filter(([x])=>(data[x].f?.faccoes||[]).includes(id)).map(x=>x[1]);if(l.length)t+=(t?'\n':'')+'Membros: '+l.join(', ')}
+ if(kind==='deidades'){const l=linkable(['personagens']).filter(([x])=>data[x].f?.divindade===id).map(x=>x[1]);if(l.length)t+=(t?'\n':'')+'Devotos: '+l.join(', ')}
  return t}
 /* troca uma ficha entre Equipamentos e Itens, levando junto a ligação nos personagens */
 function move(id,from,to){const target=data[world].cats.find(c=>kindOf(c)===to);if(!target)return say('Crie uma categoria chamada '+to+' neste mundo.');
@@ -195,11 +211,15 @@ const OLD=c=>c.n.trim().toLowerCase()==='itens e equipamentos';
 const NOFAC=w=>w.t==='w'&&!w.fac;
 function addFac(d){for(const w of Object.values(d).filter(NOFAC)){w.fac=1;if(w.cats.some(c=>kindOf(c)==='faccoes'))continue;
  const i=w.cats.findIndex(c=>kindOf(c)==='personagens');w.cats.splice(i<0?w.cats.length:i+1,0,{id:uid(),n:'Facções',k:'faccoes'})}}
+/* cria o menu Deidades uma única vez nos mundos antigos */
+const NODEI=w=>w.t==='w'&&!w.dei;
+function addDei(d){for(const w of Object.values(d).filter(NODEI)){w.dei=1;if(w.cats.some(c=>kindOf(c)==='deidades'))continue;
+ const i=w.cats.findIndex(c=>kindOf(c)==='faccoes');w.cats.splice(i<0?w.cats.length:i+1,0,{id:uid(),n:'Deidades',k:'deidades'})}}
 function split(d){for(const w of Object.values(d)){const c=w.t==='w'&&w.cats.find(OLD);if(!c)continue;c.n='Itens';c.k='itens';
  if(!w.cats.some(x=>kindOf(x)==='equipamentos'))w.cats.splice(w.cats.indexOf(c),0,{id:uid(),n:'Equipamentos',k:'equipamentos'})}}
 function buildFields(list,values){const readers={};
  $('#ff').replaceChildren(...(list||[]).map(([k,label,type,kinds])=>{const v=values[k];
-  if(type==='links'||['bioma','partes','forma'].includes(k)){
+  if(type==='links'||['bioma','partes','forma','dominios'].includes(k)){
    const opts=type==='links'?linkable(kinds).filter(([id])=>id!==editing):type.map(o=>[o,o]),names=new Map(opts);
    const chosen=new Set([].concat(v||[]).filter(x=>names.has(x))),chips=el('div',{className:'chips'}),sel=el('select',{});
    sel.setAttribute('aria-label',label);
@@ -208,7 +228,7 @@ function buildFields(list,values){const readers={};
    sel.onchange=()=>{if(sel.value)chosen.add(sel.value);draw()};draw();
    readers[k]=()=>[...chosen];
    return el('fieldset',{},el('legend',{textContent:label}),...(opts.length?[sel,chips]:['Ainda não há fichas neste mundo para ligar aqui.']))}
-  if(type==='link'){const sel=el('select',{},el('option',{value:'',textContent:'Não definido'}),...linkable(kinds).map(([id,n])=>el('option',{value:id,textContent:n})));
+  if(type==='link'){const sel=el('select',{},el('option',{value:'',textContent:'Não definido'}),...linkable(kinds).filter(([id])=>id!==editing).map(([id,n])=>el('option',{value:id,textContent:n})));
    sel.value=v||'';readers[k]=()=>sel.value;return el('label',{},label,sel)}
   const i=type==='text'?el('input',{}):type==='area'?el('textarea',{rows:3}):el('select',{},...['',...type].map(o=>el('option',{value:o,textContent:o||'Não definido'})));
   i.value=v||'';readers[k]=()=>i.value.trim();return el('label',{},label,i)}));
@@ -248,7 +268,7 @@ function load(path){if(!imgs.has(path))imgs.set(path,api('/contents/'+path,{},tr
 async function setImage(id,file){try{say('Enviando imagem…');const path=`imagens/${uid()}.jpg`,old=data[id].img;
   await putFile(path,await shrink(file));await change(d=>{if(d[id])d[id].img=path});if(old)await removeImg(old)
  }catch(e){say('A imagem não foi salva: '+e.message)}}
-const SUB={faccoes:['tipo','tipoOutro'],fauna:['bioma','biomaOutro'],flora:['bioma','biomaOutro'],cidades:['bioma','biomaOutro'],personagens:['ocupacao','raca'],magias:['escola','escolaOutra'],equipamentos:['tipo','tipoOutro'],itens:['tipo','consumivel']};
+const SUB={deidades:['nivel'],faccoes:['tipo','tipoOutro'],fauna:['bioma','biomaOutro'],flora:['bioma','biomaOutro'],cidades:['bioma','biomaOutro'],personagens:['ocupacao','raca'],magias:['escola','escolaOutra'],equipamentos:['tipo','tipoOutro'],itens:['tipo','consumivel']};
 function card(id,v,kind,actions){const sub=(SUB[kind]||[]).flatMap(k=>v.f?.[k]||[]).map(x=>kind==='itens'&&(x==='Sim'||x==='Não')?(x==='Sim'?'Consumível':'Não consumível'):x).join(', ');
  const open=btn('',()=>{const d=$('#view'),run=fn=>()=>{d.close();fn()};
   d.replaceChildren(el('h2',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:details(v,kind,id)}),el('p',{textContent:v.d||''}),
@@ -274,7 +294,7 @@ function ask(title,v,save,full=true,kind=''){const d=$('#dlg');const read=buildF
 const of=f=>Object.entries(data).filter(([,v])=>f(v)).sort((a,b)=>a[1].n.localeCompare(b[1].n,'pt'));
 async function drop(ids){const paths=ids.map(i=>data[i]?.img).filter(Boolean);
  try{await change(d=>ids.forEach(i=>delete d[i]));for(const p of paths)await removeImg(p)}catch(e){say('Falha ao remover: '+e.message)}}
-function editWorld(id){const w=data[id]||{t:'w',fac:1,cats:DEF.map(n=>({id:uid(),n}))},key=id||uid();
+function editWorld(id){const w=data[id]||{t:'w',fac:1,dei:1,cats:DEF.map(n=>({id:uid(),n}))},key=id||uid();
  ask(id?'Editar mundo':'Novo mundo',w,(n,d,img)=>change(all=>{all[key]={...w,...all[key],n,d,img}}))}
 const editCats=fn=>{const id=world;change(d=>{if(d[id])d[id].cats=fn(d[id].cats)}).catch(()=>{})};
 function setup(){const f=(label,value,type='text')=>{const i=el('input',{type,value});return[el('label',{},label,i),i]};
@@ -284,7 +304,8 @@ async function connect(){say('Conectando…');
  try{const repo=await api('');if(!repo.private){say('Esse repositório é público. Use um repositório privado para os dados.');cfg=null;return setup()}
   data=(await readData()).d;localStorage.setItem(KEY,JSON.stringify(cfg));say('Conectado.');
   if(Object.values(data).some(w=>w.t==='w'&&w.cats.some(OLD)))await change(split);
-  if(Object.values(data).some(NOFAC))await change(addFac);render()
+  if(Object.values(data).some(NOFAC))await change(addFac);
+  if(Object.values(data).some(NODEI))await change(addDei);render()
  }catch(e){say('Não conectou: '+e.message+'. Confira usuário, repositório, token e internet.');setup()}}
 function home(){return[el('h1',{textContent:'Atlas de Mundos'}),
  el('div',{className:'row'},btn('Novo mundo',()=>editWorld(),'main'),btn('Atualizar',connect),btn('Desconectar',()=>{localStorage.removeItem(KEY);cfg=null;data={};imgs.clear();setup()})),
