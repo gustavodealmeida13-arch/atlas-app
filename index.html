@@ -142,8 +142,8 @@ const objeto=(tipos,extra)=>[
 ['cidades','Onde é feito ou vendido','links',['cidades']]];
 const EQUIPAMENTOS=objeto(['Arma','Cajado ou varinha','Armadura','Escudo','Manto ou vestimenta','Mochila ou bolsa','Acessório','Artefato','Outro'],
 [['dano','Dano ou proteção','text'],['efeitos','Efeitos e propriedades','area'],['requisitos','Requisitos para usar','text']]);
-const ITENS=objeto(['Poção','Corda','Corrente','Barraca ou acampamento','Ferramenta','Alimento','Ingrediente ou material','Documento','Outro'],
-[['efeitos','Uso ou efeito','area'],['usos','Quantidade de usos ou duração','text']]);
+const ITENS=[['tipo','Tipo',['Mágico','Não mágico']],['consumivel','Consumível',['Sim','Não']],
+...objeto([],[['efeitos','Uso ou efeito','area'],['usos','Quantidade de usos ou duração','text']]).slice(2)];
 const FIELDS={fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS,magias:MAGIAS,equipamentos:EQUIPAMENTOS,itens:ITENS};
 let editing='';
 const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias',equipamentos:'equipamentos','itens e equipamentos':'itens',itens:'itens'};
