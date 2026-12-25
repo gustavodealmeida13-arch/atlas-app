@@ -25,6 +25,13 @@ nav [aria-current=true]{background:var(--acc);color:var(--on)}
 fieldset{border:1px solid var(--line);border-radius:6px;margin:10px 0}
 .opt{display:inline-block;margin:4px 12px 4px 0}.opt input{display:inline;width:auto;margin-right:4px}
 select{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:14px}
+.card{position:relative;min-height:130px;border:3px solid var(--ink);border-radius:22px;overflow:hidden;background:var(--card) center/cover;display:flex}
+.card .open{flex:1;border:0;background:none;text-align:left;padding:16px 62px 16px 16px;display:flex;flex-direction:column;justify-content:flex-end;overflow-wrap:anywhere;min-width:0}
+.card strong{font:700 1.2rem/1.2 Georgia,serif}
+.card.photo .open{color:#fff;background:linear-gradient(transparent 20%,#000c);text-shadow:0 1px 3px #000}
+.card .up{position:absolute;top:10px;right:10px;width:42px;height:42px;padding:0;font-size:1.4rem;border:2px solid var(--ink)}
+input[hidden]{display:none}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(460px,92vw)}
 label{display:block;margin:10px 0}
 input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
@@ -43,6 +50,7 @@ input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:
 </div>
 <div class="row"><button class="main" value="ok">Salvar</button><button value="no" formnovalidate>Cancelar</button></div>
 </form></dialog>
+<dialog id="view"></dialog>
 <script>
 const $=s=>document.querySelector(s),KEY='atlas-github';
 const DEF=['Fauna','Flora','Cidades','Personagens','Magias','Equipamentos','Itens'];
@@ -207,9 +215,24 @@ function shrink(file){return new Promise((ok,no)=>{const im=new Image(),url=URL.
 function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
 const btn=(t,fn,c)=>el('button',{type:'button',textContent:t,className:c||'',onclick:fn});
 function del(fn){let armed;const b=btn('Remover',()=>{if(armed)return fn();armed=1;b.textContent='Confirmar remoção';setTimeout(()=>{armed=0;b.textContent='Remover'},3000)},'del');return b}
+function load(path){if(!imgs.has(path))imgs.set(path,api('/contents/'+path,{},true).then(b=>URL.createObjectURL(new Blob([b],{type:'image/jpeg'}))));
+ return imgs.get(path).catch(e=>{imgs.delete(path);throw e})}
+async function setImage(id,file){try{say('Enviando imagem…');const path=`imagens/${uid()}.jpg`,old=data[id].img;
+  await putFile(path,await shrink(file));await change(d=>{if(d[id])d[id].img=path});if(old)await removeImg(old)
+ }catch(e){say('A imagem não foi salva: '+e.message)}}
+const SUB={fauna:['bioma','biomaOutro'],flora:['bioma','biomaOutro'],cidades:['bioma','biomaOutro'],personagens:['ocupacao','raca'],magias:['escola','escolaOutra'],equipamentos:['tipo','tipoOutro'],itens:['tipo','consumivel']};
+function card(id,v,kind,actions){const sub=(SUB[kind]||[]).flatMap(k=>v.f?.[k]||[]).map(x=>kind==='itens'&&(x==='Sim'||x==='Não')?(x==='Sim'?'Consumível':'Não consumível'):x).join(', ');
+ const open=btn('',()=>{const d=$('#view'),run=fn=>()=>{d.close();fn()};
+  d.replaceChildren(el('h2',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:details(v,kind,id)}),el('p',{textContent:v.d||''}),
+   el('div',{className:'row'},...actions.map(([t,fn])=>btn(t,run(fn))),del(run(()=>drop([id]))),btn('Fechar',()=>d.close(),'main')));d.showModal()},'open');
+ open.append(el('strong',{textContent:v.n}),el('span',{textContent:sub}));
+ const file=el('input',{type:'file',accept:'image/*',hidden:true,onchange:()=>file.files[0]&&setImage(id,file.files[0])});
+ const up=btn('⇧',()=>file.click(),'up');up.title='Carregar imagem de fundo';up.setAttribute('aria-label','Carregar imagem de fundo de '+v.n);
+ const box=el('article',{className:'card'},open,up,file);
+ if(v.img)load(v.img).then(u=>{box.style.backgroundImage=`url("${u}")`;box.classList.add('photo')},()=>say('Uma imagem não carregou.'));
+ return box}
 function picture(path,alt){const e=el('img',{alt});if(!path)return'';
- if(!imgs.has(path))imgs.set(path,api('/contents/'+path,{},true).then(b=>URL.createObjectURL(new Blob([b],{type:'image/jpeg'}))));
- imgs.get(path).then(u=>e.src=u,()=>{imgs.delete(path);e.alt='Imagem não carregada'});return e}
+ load(path).then(u=>e.src=u,()=>{e.alt='Imagem não carregada'});return e}
 function ask(title,v,save,full=true,kind=''){const d=$('#dlg');const read=buildFields(FIELDS[kind],v.f||{});$('#dt').textContent=title;$('#fn').value=v.n||'';$('#fd').value=v.d||'';$('#fi').value='';$('#fx').checked=false;
  $('#extra').hidden=!full;$('#fxl').hidden=!v.img;d.returnValue='';
  d.onclose=async()=>{const n=$('#fn').value.trim(),f=$('#fi').files[0],remove=$('#fx').checked,desc=$('#fd').value.trim();
@@ -243,10 +266,10 @@ function inside(){const w=data[world],wid=world;if(!w.cats.some(c=>c.id===cat))c
  const nav=el('nav',{},el('h3',{textContent:w.n}),...w.cats.map(c=>{const b=btn(`${c.n} (${items(c.id).length})`,()=>{cat=c.id;q='';render()});b.setAttribute('aria-current',c.id===cat);return b}),
   btn('+ Nova categoria',()=>{const id=uid();ask('Nova categoria',{},n=>{cat=id;editCats(l=>[...l,{id,n}])},false)}));
  const box=el('section',{});
- if(cur){const list=el('div',{}),c=cur.id;
+ if(cur){const list=el('div',{className:'grid'}),c=cur.id;
   const entry=(id,v)=>(editing=id,ask(v.n?'Editar ficha':'Nova ficha',v,(n,d,img,f)=>change(all=>{all[id]={t:'i',w:wid,c,n,d,img,...(f&&{f})}}),true,kindOf(cur)));
   const fill=()=>list.replaceChildren(...items(c).filter(([id,v])=>(v.n+' '+v.d+' '+details(v,kindOf(cur),id)).toLowerCase().includes(q.toLowerCase())).map(([id,v])=>
-   el('article',{className:'entry'},el('h3',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:details(v,kindOf(cur),id)}),el('p',{textContent:v.d}),el('div',{className:'row'},btn('Editar',()=>entry(id,v)),...[['equipamentos','itens','Mover para Itens'],['itens','equipamentos','Mover para Equipamentos']].filter(m=>m[0]===kindOf(cur)).map(m=>btn(m[2],()=>move(id,m[0],m[1]))),del(()=>drop([id]))))));
+   card(id,v,kindOf(cur),[['Editar',()=>entry(id,v)],...[['equipamentos','itens','Mover para Itens'],['itens','equipamentos','Mover para Equipamentos']].filter(m=>m[0]===kindOf(cur)).map(m=>[m[2],()=>move(id,m[0],m[1])])])));
   const search=el('input',{type:'search',placeholder:'Buscar nesta categoria',value:q,oninput:e=>{q=e.target.value;fill()}});
   box.append(el('h2',{textContent:cur.n}),el('div',{className:'row'},btn('Nova ficha',()=>entry(uid(),{}),'main'),
    btn('Renomear categoria',()=>ask('Renomear categoria',{n:cur.n},n=>editCats(l=>l.map(x=>x.id===c?{...x,n,...(kindOf(x)&&{k:kindOf(x)})}:x)),false)),
