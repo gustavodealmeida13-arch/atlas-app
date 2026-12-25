@@ -53,7 +53,7 @@ input,textarea{display:block;width:100%;font:inherit;background:var(--bg);color:
 <dialog id="view"></dialog>
 <script>
 const $=s=>document.querySelector(s),KEY='atlas-github';
-const DEF=['Fauna','Flora','Cidades','Personagens','Magias','Equipamentos','Itens'];
+const DEF=['Fauna','Flora','Cidades','Personagens','Facções','Magias','Equipamentos','Itens'];
 let cfg=null,data={},world=null,cat=null,q='',queue=Promise.resolve();
 const imgs=new Map();
 /* [chave, rótulo, tipo ou opções] */
@@ -121,6 +121,7 @@ const PERSONAGENS=[
 ['criaturas','Fauna e flora relacionadas','links',['fauna','flora']],
 ['relacoes','Relacionamentos','links',['personagens']],
 ['relacoesTexto','Explique os relacionamentos (irmã de..., rival de...)','area'],
+['faccoes','Facções','links',['faccoes']],
 ['afiliacao','Afiliação (guilda, família, reino ou ordem)','text']];
 const MAGIAS=[
 ['escola','Escola / elemento',['Fogo','Água','Terra','Ar','Luz','Trevas','Natureza','Mente','Cura','Necromancia','Outra']],
@@ -152,9 +153,27 @@ const EQUIPAMENTOS=objeto(['Arma','Cajado ou varinha','Armadura','Escudo','Manto
 [['dano','Dano ou proteção','text'],['efeitos','Efeitos e propriedades','area'],['requisitos','Requisitos para usar','text']]);
 const ITENS=[['tipo','Tipo',['Mágico','Não mágico']],['consumivel','Consumível',['Sim','Não']],
 ...objeto([],[['efeitos','Uso ou efeito','area'],['usos','Quantidade de usos ou duração','text']]).slice(2)];
-const FIELDS={fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS,magias:MAGIAS,equipamentos:EQUIPAMENTOS,itens:ITENS};
+const FACCOES=[
+['tipo','Tipo',['Igreja ou culto','Guilda','Companhia mercenária','Bando criminoso','Ordem militar','Casa nobre','Sociedade secreta','Outro']],
+['tipoOutro','Se for outro, qual?','text'],
+['lider','Líder','link',['personagens']],
+['lema','Lema ou símbolo','text'],
+['objetivos','Objetivos','area'],['metodos','Métodos de atuação','area'],
+['crencas','Crenças e regras','area'],['hierarquia','Hierarquia e cargos','area'],
+['ingresso','Como entrar','text'],
+['recursos','Recursos e fontes de renda','area'],
+['alcance','Alcance',['Local','Regional','Nacional','Continental','Mundial']],
+['reputacao','Reputação',['Respeitada','Temida','Odiada','Desconhecida','Controversa']],
+['situacao','Situação',['Ativa','Em ascensão','Em declínio','Clandestina','Extinta']],
+['historia','História e fundação','area'],['segredos','Segredos','area'],
+['sede','Sede','link',['cidades']],
+['presenca','Cidades onde atua','links',['cidades']],
+['aliadas','Facções aliadas','links',['faccoes']],
+['rivais','Facções rivais','links',['faccoes']],
+['posses','Equipamentos e itens importantes','links',['equipamentos','itens']]];
+const FIELDS={faccoes:FACCOES,fauna:FAUNA,flora:FLORA,cidades:CIDADES,personagens:PERSONAGENS,magias:MAGIAS,equipamentos:EQUIPAMENTOS,itens:ITENS};
 let editing='';
-const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias',equipamentos:'equipamentos','itens e equipamentos':'itens',itens:'itens'};
+const NAMES={fauna:'fauna',flora:'flora',cidades:'cidades',personagens:'personagens',magias:'magias','facções':'faccoes',equipamentos:'equipamentos','itens e equipamentos':'itens',itens:'itens'};
 const kindOf=c=>c.k||NAMES[c.n.trim().toLowerCase()]||'';
 /* fichas do mundo aberto que podem ser ligadas */
 const linkable=kinds=>of(v=>v.t==='i'&&v.w===world).map(([id,v])=>{const c=data[world].cats.find(x=>x.id===v.c),k=c&&kindOf(c);return kinds.includes(k)&&[id,kinds.length>1?`${v.n} (${k})`:v.n]}).filter(Boolean);
@@ -163,6 +182,7 @@ function details(v,kind,id){let t=facts(v.f,kind);
  if(kind==='magias'){const users=linkable(['personagens']).filter(([p])=>(data[p].f?.magias||[]).includes(id)).map(x=>x[1]);if(users.length)t+=(t?'\n':'')+'Usada por: '+users.join(', ')}
  if(kind==='equipamentos'||kind==='itens'){const add=(label,kinds,key)=>{const l=linkable(kinds).filter(([x])=>(data[x].f?.[key]||[]).includes(id)).map(x=>x[1]);if(l.length)t+=(t?'\n':'')+label+': '+l.join(', ')};
   add('Pertence a',['personagens'],kind);add('Necessário para as magias',['magias'],'itens')}
+ if(kind==='faccoes'){const l=linkable(['personagens']).filter(([x])=>(data[x].f?.faccoes||[]).includes(id)).map(x=>x[1]);if(l.length)t+=(t?'\n':'')+'Membros: '+l.join(', ')}
  return t}
 /* troca uma ficha entre Equipamentos e Itens, levando junto a ligação nos personagens */
 function move(id,from,to){const target=data[world].cats.find(c=>kindOf(c)===to);if(!target)return say('Crie uma categoria chamada '+to+' neste mundo.');
@@ -170,6 +190,10 @@ function move(id,from,to){const target=data[world].cats.find(c=>kindOf(c)===to);
   for(const x of Object.values(d))if(x.w===v.w&&x.f?.[from]?.includes(id)){x.f[from]=x.f[from].filter(i=>i!==id);x.f[to]=[...(x.f[to]||[]),id]}}).catch(()=>{})}
 /* separa a antiga categoria única sem apagar nada */
 const OLD=c=>c.n.trim().toLowerCase()==='itens e equipamentos';
+/* cria o menu Facções uma única vez nos mundos antigos */
+const NOFAC=w=>w.t==='w'&&!w.fac;
+function addFac(d){for(const w of Object.values(d).filter(NOFAC)){w.fac=1;if(w.cats.some(c=>kindOf(c)==='faccoes'))continue;
+ const i=w.cats.findIndex(c=>kindOf(c)==='personagens');w.cats.splice(i<0?w.cats.length:i+1,0,{id:uid(),n:'Facções',k:'faccoes'})}}
 function split(d){for(const w of Object.values(d)){const c=w.t==='w'&&w.cats.find(OLD);if(!c)continue;c.n='Itens';c.k='itens';
  if(!w.cats.some(x=>kindOf(x)==='equipamentos'))w.cats.splice(w.cats.indexOf(c),0,{id:uid(),n:'Equipamentos',k:'equipamentos'})}}
 function buildFields(list,values){const readers={};
@@ -220,7 +244,7 @@ function load(path){if(!imgs.has(path))imgs.set(path,api('/contents/'+path,{},tr
 async function setImage(id,file){try{say('Enviando imagem…');const path=`imagens/${uid()}.jpg`,old=data[id].img;
   await putFile(path,await shrink(file));await change(d=>{if(d[id])d[id].img=path});if(old)await removeImg(old)
  }catch(e){say('A imagem não foi salva: '+e.message)}}
-const SUB={fauna:['bioma','biomaOutro'],flora:['bioma','biomaOutro'],cidades:['bioma','biomaOutro'],personagens:['ocupacao','raca'],magias:['escola','escolaOutra'],equipamentos:['tipo','tipoOutro'],itens:['tipo','consumivel']};
+const SUB={faccoes:['tipo','tipoOutro'],fauna:['bioma','biomaOutro'],flora:['bioma','biomaOutro'],cidades:['bioma','biomaOutro'],personagens:['ocupacao','raca'],magias:['escola','escolaOutra'],equipamentos:['tipo','tipoOutro'],itens:['tipo','consumivel']};
 function card(id,v,kind,actions){const sub=(SUB[kind]||[]).flatMap(k=>v.f?.[k]||[]).map(x=>kind==='itens'&&(x==='Sim'||x==='Não')?(x==='Sim'?'Consumível':'Não consumível'):x).join(', ');
  const open=btn('',()=>{const d=$('#view'),run=fn=>()=>{d.close();fn()};
   d.replaceChildren(el('h2',{textContent:v.n}),picture(v.img,v.n),el('p',{textContent:details(v,kind,id)}),el('p',{textContent:v.d||''}),
@@ -246,7 +270,7 @@ function ask(title,v,save,full=true,kind=''){const d=$('#dlg');const read=buildF
 const of=f=>Object.entries(data).filter(([,v])=>f(v)).sort((a,b)=>a[1].n.localeCompare(b[1].n,'pt'));
 async function drop(ids){const paths=ids.map(i=>data[i]?.img).filter(Boolean);
  try{await change(d=>ids.forEach(i=>delete d[i]));for(const p of paths)await removeImg(p)}catch(e){say('Falha ao remover: '+e.message)}}
-function editWorld(id){const w=data[id]||{t:'w',cats:DEF.map(n=>({id:uid(),n}))},key=id||uid();
+function editWorld(id){const w=data[id]||{t:'w',fac:1,cats:DEF.map(n=>({id:uid(),n}))},key=id||uid();
  ask(id?'Editar mundo':'Novo mundo',w,(n,d,img)=>change(all=>{all[key]={...w,...all[key],n,d,img}}))}
 const editCats=fn=>{const id=world;change(d=>{if(d[id])d[id].cats=fn(d[id].cats)}).catch(()=>{})};
 function setup(){const f=(label,value,type='text')=>{const i=el('input',{type,value});return[el('label',{},label,i),i]};
@@ -255,7 +279,8 @@ function setup(){const f=(label,value,type='text')=>{const i=el('input',{type,va
 async function connect(){say('Conectando…');
  try{const repo=await api('');if(!repo.private){say('Esse repositório é público. Use um repositório privado para os dados.');cfg=null;return setup()}
   data=(await readData()).d;localStorage.setItem(KEY,JSON.stringify(cfg));say('Conectado.');
-  if(Object.values(data).some(w=>w.t==='w'&&w.cats.some(OLD)))await change(split);render()
+  if(Object.values(data).some(w=>w.t==='w'&&w.cats.some(OLD)))await change(split);
+  if(Object.values(data).some(NOFAC))await change(addFac);render()
  }catch(e){say('Não conectou: '+e.message+'. Confira usuário, repositório, token e internet.');setup()}}
 function home(){return[el('h1',{textContent:'Atlas de Mundos'}),
  el('div',{className:'row'},btn('Novo mundo',()=>editWorld(),'main'),btn('Atualizar',connect),btn('Desconectar',()=>{localStorage.removeItem(KEY);cfg=null;data={};imgs.clear();setup()})),
